@@ -1,6 +1,7 @@
 {
   "name": "Red Slime",
   "description": "Three slimes with dense scarlet gel and ridges that fold over as they move.",
+  "colors": ["Red"],
   "cards": [
     { "id": "red-slimeling", "name": "Red Slimeling", "cost": 1, "attack": 1, "defense": 1, "color": "Red", "subtype": "Slime" },
     { "id": "dripping-red-slime", "name": "Dripping Red Slime", "cost": 1, "attack": 2, "defense": 1, "color": "Red", "subtype": "Slime" },

@@ -498,6 +498,48 @@ public class MatchTests
         }
     }
 
+    /// <summary>A mob's own colors are separate from its cards' colors, and each must name a frame.</summary>
+    [Fact]
+    public void MobColorsNameFrames()
+    {
+        using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
+        string[] frames = [.. data.Load<CardFrameSettings>("Card/Frames.json").Frames.Keys];
+        foreach ((string name, string[] colors) in new (string, string[])[]
+            {
+                ("Bats", ["Purple"]), ("Hags", ["Purple"]), ("Kobolds", ["Red"]), ("Ogres", ["Red"]),
+                ("Rats", ["Purple", "Red"]), ("Skeletons", ["Purple"]), ("SkeletonWarriors", ["Purple"]),
+                ("SlimeBlue", ["Blue"]), ("SlimeGreen", ["Green"]), ("SlimePurple", ["Purple"]),
+                ("SlimeRainbow", ["Red"]), ("SlimeRed", ["Red"]), ("Spiders", ["Green"]), ("Zombies", ["Purple"]),
+            })
+        {
+            string file = $"Mob/{name}/{name}.json";
+            Assert.Equal(colors, data.Load<CharacterData>(file).Validate(file, frames).Colors);
+        }
+
+        foreach (string file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "AppData", "Actor"), "*.json", SearchOption.AllDirectories))
+        {
+            string relative = Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory, "AppData"), file);
+            data.Load<CharacterData>(relative).Validate(relative, frames);
+        }
+
+        var mob = new CharacterData("Mob", "A mob.", Colors: ["Purple", "Mauve"]);
+        Assert.Contains("Mauve", Assert.Throws<InvalidDataException>(() => mob.Validate("m.json", frames)).Message);
+        Assert.Throws<InvalidDataException>(() => (mob with { Colors = [] }).Validate("m.json", frames));
+        Assert.Throws<InvalidDataException>(() => (mob with { Colors = ["Red", "Red"] }).Validate("m.json", frames));
+        CharacterData plain = mob with { Colors = null };
+        Assert.Same(plain, plain.Validate("m.json", frames));
+    }
+
+    /// <summary>Every colour with a card frame has a portrait ring colour.</summary>
+    [Fact]
+    public void EveryFrameColorHasARingColor()
+    {
+        using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
+        BoardSettings board = data.Load<BoardSettings>("GameBoard/GameBoard.json");
+        string[] frames = [.. data.Load<CardFrameSettings>(board.CardFrames).Frames.Keys];
+        Assert.All(frames, color => Assert.Contains(color, board.Style.PortraitRing.Colors.Keys));
+    }
+
     /// <summary>Every effect a card names loads, and its assets exist.</summary>
     [Fact]
     public void ShippedSpellEffectsLoad()

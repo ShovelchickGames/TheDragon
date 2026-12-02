@@ -1,6 +1,7 @@
 {
   "name": "Kobolds",
   "description": "Small reptilian creatures that move in packs.",
+  "colors": ["Red"],
   "cards": [
     { "id": "kobold-whelp", "name": "Kobold Whelp", "cost": 1, "attack": 1, "defense": 1, "color": "Red", "subtype": "Kobold" },
     { "id": "kobold-scrapper", "name": "Kobold Scrapper", "cost": 1, "attack": 2, "defense": 1, "color": "Red", "subtype": "Kobold" },

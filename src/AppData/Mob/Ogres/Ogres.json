@@ -1,6 +1,7 @@
 {
   "name": "Ogres",
   "description": "Towering brutes that lumber through dungeon halls.",
+  "colors": ["Red"],
   "cards": [
     { "id": "ogre-runt", "name": "Ogre Runt", "cost": 1, "attack": 2, "defense": 1, "color": "Green", "subtype": "Ogre" },
     { "id": "swamp-ogre", "name": "Swamp Ogre", "cost": 2, "attack": 2, "defense": 3, "color": "Green", "subtype": "Ogre" },

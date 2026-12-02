@@ -1,6 +1,7 @@
 {
   "name": "Skeletons",
   "description": "Unarmored skeletons that rattle toward intruders.",
+  "colors": ["Purple"],
   "cards": [
     { "id": "bone-rattler", "name": "Bone Rattler", "cost": 1, "attack": 1, "defense": 1, "color": "Purple", "subtype": "Skeleton" },
     { "id": "skeleton-scout", "name": "Skeleton Scout", "cost": 1, "attack": 2, "defense": 1, "color": "Purple", "subtype": "Skeleton" },

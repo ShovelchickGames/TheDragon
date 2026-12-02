@@ -1,6 +1,7 @@
 {
   "name": "Rats",
   "description": "Just your standard vermin.",
+  "colors": ["Purple", "Red"],
   "cards": [
     { "id": "rat", "name": "Rat", "cost": 1, "attack": 1, "defense": 1, "color": "Purple", "subtype": "Rat" },
     { "id": "gutter-rat", "name": "Gutter Rat", "cost": 1, "attack": 2, "defense": 1, "color": "Purple", "subtype": "Rat" },

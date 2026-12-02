@@ -23,12 +23,11 @@ internal sealed class GameBoardScene : IScene
     private readonly UiFont _cardFont;
     private readonly CardFrameSettings _frames;
 
-    // How far down a line of text its baseline falls, as a part of the text size.
-    private const float BaselineFraction = 0.8f;
     private readonly SpriteBatch _sprites;
     private readonly Texture2D _pixel;
     private readonly RoundedShapes _rounded;
     private readonly Random _random;
+    private readonly Dictionary<Texture2D, int> _artWidths = [];
     private readonly Campaign _campaign;
     private readonly Dictionary<Side, (CharacterData Character, Texture2D Portrait)> _sides = [];
     private MatchSettings _setup;
@@ -425,6 +424,15 @@ internal sealed class GameBoardScene : IScene
         }
     }
 
+    /// <summary>Tells the fonts and shapes how the sprite batch places things, so they draw at screen size.</summary>
+    /// <param name="transform">The matrix the sprite batch is begun with.</param>
+    private void SetTextTransform(Matrix transform)
+    {
+        _font.SetTransform(transform);
+        _cardFont.SetTransform(transform);
+        _rounded.SetTransform(transform);
+    }
+
     /// <inheritdoc/>
     public void Draw()
     {
@@ -432,9 +440,7 @@ internal sealed class GameBoardScene : IScene
         Viewport view = _device.Viewport;
         float scale = Fit().Scale;
         // Text picks its font image by the size it will really be on screen.
-        _font.PixelScale = scale;
-        _cardFont.PixelScale = scale;
-        _rounded.PixelScale = scale;
+        SetTextTransform(BoardTransform());
 
         _device.Clear(colors.Background);
         _sprites.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: BoardTransform());
@@ -444,8 +450,6 @@ internal sealed class GameBoardScene : IScene
         int middle = _settings.DesignHeight / 2;
         Fill(new Rectangle(all.Left, all.Top, all.Width, middle - all.Top), colors.OpponentHalf);
         Fill(new Rectangle(all.Left, middle, all.Width, all.Bottom - middle), colors.PlayerHalf);
-        int divider = Style.DividerThickness;
-        Fill(new Rectangle(all.Left, middle - divider / 2, all.Width, divider), colors.Divider);
 
         DrawSidePanel(Side.Opponent);
         DrawSidePanel(Side.Player);
@@ -465,7 +469,62 @@ internal sealed class GameBoardScene : IScene
         _sprites.End();
     }
 
-    /// <summary>Draws one side's portrait, name, life, mana and pile sizes.</summary>
+    /// <summary>The radii of a portrait's coloured ring's middle line and of its outer edge.</summary>
+    /// <param name="portrait">The portrait image.</param>
+    /// <returns>The two radii in design pixels.</returns>
+    private (float Ring, float Outer) RingRadii(Texture2D portrait)
+    {
+        int size = Layout.PortraitSize;
+        PortraitRing ring = Style.PortraitRing;
+        float scale = Math.Min((float)size / portrait.Width, (float)size / portrait.Height);
+        float art = (int)MathF.Round(ArtWidth(portrait) * scale);
+        return (art / 2f + ring.Width / 2f, art / 2f + ring.Width + ring.OuterWidth);
+    }
+
+    /// <summary>
+    /// The middle of the portraits' column: far enough from the window's left edge that the farthest ring or
+    /// badge is a corner margin away. Both portraits share it so they line up.
+    /// </summary>
+    /// <returns>The x position in design pixels.</returns>
+    private float ColumnX()
+    {
+        float reach = 0;
+        float pile = Style.LifeBadge.Radius * Style.PileBadges.SizeFraction;
+        foreach ((CharacterData _, Texture2D portrait) in _sides.Values)
+        {
+            (float ring, float outer) = RingRadii(portrait);
+            reach = Math.Max(reach, Math.Max(outer, ring + pile));
+        }
+
+        return Visible().Left + Style.Panel.CornerMargin + reach;
+    }
+
+    /// <summary>The round End Turn button, centred under the portraits' column.</summary>
+    /// <returns>Where the button is, in design pixels.</returns>
+    private Rectangle EndTurnBox()
+    {
+        EndTurnButtonBox box = Layout.EndTurnButton;
+        return new Rectangle((int)MathF.Round(ColumnX() - box.Width / 2f), box.Y, box.Width, box.Height);
+    }
+
+    /// <summary>
+    /// Finds how wide the round picture in a portrait image is, by the opaque pixels along its middle row.
+    /// </summary>
+    /// <param name="portrait">The portrait image.</param>
+    /// <returns>The width in image pixels; the image's own width if it has no transparent edge.</returns>
+    private int ArtWidth(Texture2D portrait)
+    {
+        if (_artWidths.TryGetValue(portrait, out int known))
+            return known;
+
+        var row = new Color[portrait.Width];
+        portrait.GetData(0, new Rectangle(0, portrait.Height / 2, portrait.Width, 1), row, 0, row.Length);
+        int first = Array.FindIndex(row, color => color.A > 32);
+        int last = Array.FindLastIndex(row, color => color.A > 32);
+        return _artWidths[portrait] = first < 0 ? portrait.Width : last - first + 1;
+    }
+
+    /// <summary>Draws one side's portrait and the name under it, with its life, mana and pile counts in circles on the ring.</summary>
     /// <param name="side">The side to draw.</param>
     private void DrawSidePanel(Side side)
     {
@@ -478,39 +537,85 @@ internal sealed class GameBoardScene : IScene
         int line = panel.LineHeight;
         int size = Layout.PortraitSize;
         bool top = side == Side.Opponent;
-        int portraitY = top ? panel.EdgeMargin : _settings.DesignHeight - size - panel.EdgeMargin;
-        var frame = new Rectangle(Layout.SidePanelX + (Layout.SidePanelWidth - size) / 2, portraitY, size, size);
-
+        PortraitRing ring = Style.PortraitRing;
+        LifeBadge badge = Style.LifeBadge;
         float scale = Math.Min((float)size / portrait.Width, (float)size / portrait.Height);
+        int art = (int)MathF.Round(ArtWidth(portrait) * scale);
+        (float ringRadius, float outerRadius) = RingRadii(portrait);
+        // The portraits sit in the window's corners, the same space from each edge to the farthest of the
+        // rings and badges: the left side, and the top for the opponent or the bottom for the player.
+        Rectangle view = Visible();
+        float centreX = ColumnX();
+        // The mana box reaches above the ring at the top; the life badge and the name reach below it.
+        ManaBadge manaBox = Style.ManaBadge;
+        float above = Math.Max(outerRadius, ringRadius + manaBox.Height / 2f);
+        float below = Math.Max(outerRadius, ringRadius + badge.Radius) + panel.GapBelowPortrait + line / 2f;
+        float centreY = top ? view.Top + panel.CornerMargin + above : view.Bottom - panel.CornerMargin - below;
+        var frame = new Rectangle((int)MathF.Round(centreX - size / 2f), (int)MathF.Round(centreY - size / 2f), size, size);
+
         var picture = new Point((int)(portrait.Width * scale), (int)(portrait.Height * scale));
         _sprites.Draw(portrait, new Rectangle(frame.Center - new Point(picture.X / 2, picture.Y / 2), picture),
             Color.White);
+        Color[] ringColors = [.. (character.Colors ?? []).Select(name => ring.Colors.TryGetValue(name, out Color color)
+            ? color
+            : throw new InvalidDataException($"GameBoard/GameBoard.json portraitRing.colors has no color for \"{name}\"."))];
+        // The rings hug the round picture, which does not always reach the image's edges.
+        var around = new Rectangle(frame.Center.X - art / 2, frame.Center.Y - art / 2, art, art);
+        _rounded.ColorRing(_sprites, around, ring.Width, ring.OuterWidth, ring.OuterColor, ringColors,
+            ring.BlendFraction);
+        var badgeCentre = new Point(frame.Center.X, frame.Center.Y + (int)MathF.Round(ringRadius));
+        var badgeArea = new Rectangle(badgeCentre.X - badge.Radius, badgeCentre.Y - badge.Radius,
+            2 * badge.Radius, 2 * badge.Radius);
+        _rounded.Fill(_sprites, badgeArea, badge.Radius, badge.Fill);
+        _rounded.Outline(_sprites, badgeArea, badge.Radius, badge.BorderWidth, badge.Border);
+        _font.DrawMiddle(_sprites, Fill(text.Life, ("value", Math.Max(0, state.Life))), badgeCentre.ToVector2(),
+            badge.TextSize, badge.TextColor, 2 * (badge.Radius - badge.BorderWidth) * 0.9f);
+        // The mana box is the life badge's twin at the top of the ring, rounded rather than round.
+        var manaCentre = new Point(frame.Center.X, frame.Center.Y - (int)MathF.Round(ringRadius));
+        var manaArea = new Rectangle(manaCentre.X - manaBox.Width / 2, manaCentre.Y - manaBox.Height / 2,
+            manaBox.Width, manaBox.Height);
+        _rounded.Fill(_sprites, manaArea, manaBox.CornerRadius, badge.Fill);
+        _rounded.Outline(_sprites, manaArea, manaBox.CornerRadius, badge.BorderWidth, badge.Border);
+        string mana = _match.Rules.CastingSpendsMana
+            ? Fill(text.Mana, ("value", state.Mana), ("well", state.ManaWell))
+            : Fill(text.ManaWell, ("value", state.ManaWell));
+        _font.DrawMiddle(_sprites, mana, manaCentre.ToVector2(), manaBox.TextSize, badge.TextColor,
+            (manaBox.Width - 2 * badge.BorderWidth) * 0.9f);
+
+        // The pile badges sit on the ring's middle line: the discards at the set angle, the deck a step
+        // towards the life badge and the destroyed cards a step the other way.
+        PileBadges piles = Style.PileBadges;
+        float pileRadius = badge.Radius * piles.SizeFraction;
+        // The straight distance between neighbouring centres is two radii and the space between.
+        float step = 2 * MathF.Asin(Math.Min(1, (2 * pileRadius + piles.Gap) / (2 * ringRadius)));
+        float middle = MathHelper.ToRadians(piles.MiddleDegrees);
+        // Destroyed cards are a future mechanic, so none are counted yet.
+        (string Words, int Offset)[] pileBadges =
+        [
+            (Fill(text.Deck, ("value", state.Deck.Count)), -1),
+            (Fill(text.Discard, ("value", state.Discard.Count)), 0),
+            (Fill(text.Destroyed, ("value", 0)), 1),
+        ];
+        foreach ((string words, int offset) in pileBadges)
+        {
+            float angle = middle + offset * step;
+            var at = new Vector2(frame.Center.X - MathF.Sin(angle) * ringRadius,
+                frame.Center.Y + MathF.Cos(angle) * ringRadius);
+            var area = new Rectangle((int)MathF.Round(at.X - pileRadius), (int)MathF.Round(at.Y - pileRadius),
+                (int)MathF.Round(2 * pileRadius), (int)MathF.Round(2 * pileRadius));
+            _rounded.Fill(_sprites, area, area.Width / 2, badge.Fill);
+            _rounded.Outline(_sprites, area, area.Width / 2, badge.BorderWidth, badge.Border);
+            _font.DrawMiddle(_sprites, words, area.Center.ToVector2(), badge.TextSize * piles.SizeFraction,
+                badge.TextColor, area.Width * 0.8f);
+        }
+
         bool hit = _attack is { Blocker: null } or { ExcessDamage: > 0 } && _attack.Attacker != side;
         if (hit)
             Outline(frame, colors.Hit, Style.Borders.Hit);
 
-        string mana = _match.Rules.CastingSpendsMana
-            ? Fill(text.Mana, ("value", state.Mana), ("well", state.ManaWell))
-            : Fill(text.ManaWell, ("value", state.ManaWell));
-        (string Text, int Size)[] lines =
-        [
-            (character.Name, panel.NameTextSize),
-            (Fill(text.Life, ("value", Math.Max(0, state.Life))), panel.LifeTextSize),
-            (mana, panel.ManaTextSize),
-            (Fill(text.Deck, ("value", state.Deck.Count)), panel.PileTextSize),
-            (Fill(text.Discard, ("value", state.Discard.Count)), panel.PileTextSize),
-        ];
-
-        // The opponent's lines sit under the portrait; the player's sit above it.
-        int y = top
-            ? frame.Bottom + panel.GapBelowPortrait
-            : frame.Top - panel.GapAbovePortrait - lines.Length * line + line / 2;
-        foreach ((string words, int textSize) in lines)
-        {
-            Text(words, new Vector2(Layout.SidePanelX + Layout.SidePanelWidth / 2, y), textSize,
-                colors.Text, Layout.SidePanelWidth);
-            y += line;
-        }
+        // The name sits under the portrait, below the life badge.
+        Text(character.Name, new Vector2(centreX, Math.Max(frame.Bottom, badgeArea.Bottom) + panel.GapBelowPortrait),
+            panel.NameTextSize, colors.Text, Layout.SidePanelWidth);
     }
 
     /// <summary>Draws one side's row of slots and the cards in them.</summary>
@@ -546,7 +651,8 @@ internal sealed class GameBoardScene : IScene
             }
             else
             {
-                _rounded.Outline(_sprites, bounds, Style.Corners.Slot, Style.Borders.Slot, colors.Slot);
+                _rounded.DashedOutline(_sprites, bounds, Style.Corners.Slot, Style.SlotOutline.Width,
+                    Style.SlotOutline.Dash, Style.SlotOutline.Gap, colors.Slot);
             }
 
             if (!incoming && _spell is { Spell.Damage: > 0 } cast && cast.TargetSide == side && cast.Slot == slot)
@@ -643,8 +749,11 @@ internal sealed class GameBoardScene : IScene
             * Matrix.CreateTranslation(centre.X, centre.Y - bob, 0);
         _sprites.End();
         _sprites.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: floating * BoardTransform());
+        // Text is made at the size the lifted card really is on screen.
+        SetTextTransform(floating * BoardTransform());
         DrawHandCard(hand, bounds);
         _sprites.End();
+        SetTextTransform(BoardTransform());
         _sprites.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: BoardTransform());
     }
 
@@ -845,7 +954,7 @@ internal sealed class GameBoardScene : IScene
 
         // Frame positions are baselines, as in an SVG; the font draws from the top of the line.
         Vector2 Top(float x, float baseline, float size) =>
-            new(bounds.X + x * scale, bounds.Y + (baseline - size * BaselineFraction) * scale);
+            new(bounds.X + x * scale, bounds.Y + (baseline - size * _cardFont.BaselineFraction) * scale);
 
         FrameLine name = frame.Name;
         _cardFont.DrawLeft(_sprites, card.Name, Top(name.X, name.Y, name.Size), name.Size * scale, ink,
@@ -973,7 +1082,7 @@ internal sealed class GameBoardScene : IScene
     /// <returns>True if the point is inside the circle.</returns>
     private bool OverEndTurn(Point point)
     {
-        Rectangle box = Layout.EndTurnButton.Bounds;
+        Rectangle box = EndTurnBox();
         return Vector2.Distance(point.ToVector2(), box.Center.ToVector2()) <= box.Width / 2f;
     }
 
@@ -985,7 +1094,7 @@ internal sealed class GameBoardScene : IScene
     {
         BoardColors colors = _settings.Colors;
         EndTurnStyle style = Style.EndTurn;
-        Rectangle box = Layout.EndTurnButton.Bounds;
+        Rectangle box = EndTurnBox();
         bool canEnd = CanEndTurn;
         float strength = canEnd && !HasMoves ? 1 : style.DimmedOpacityFraction;
 

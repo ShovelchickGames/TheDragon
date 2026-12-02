@@ -1,6 +1,7 @@
 {
   "name": "Rainbow Slime",
   "description": "Three slimes whose gel bends light into shifting bands of color.",
+  "colors": ["Red"],
   "cards": [
     { "id": "rainbow-slimeling", "name": "Rainbow Slimeling", "cost": 1, "attack": 1, "defense": 1, "color": "Purple", "subtype": "Slime" },
     { "id": "prism-slime", "name": "Prism Slime", "cost": 1, "attack": 2, "defense": 1, "color": "Red", "subtype": "Slime" },

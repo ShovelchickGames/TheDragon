@@ -130,7 +130,9 @@ internal sealed class GameData(string root) : IDisposable
     /// </exception>
     public List<CardDefinition> LoadDeck(SideSettings side, GameRules rules)
     {
-        DeckEntry[]? own = Load<CharacterData>(side.Character).Deck;
+        CharacterData character = Load<CharacterData>(side.Character);
+        character.Validate(side.Character, Load<CardFrameSettings>(Load<BoardSettings>("GameBoard/GameBoard.json").CardFrames).Frames.Keys);
+        DeckEntry[]? own = character.Deck;
         if ((own is null) == (side.Deck is null))
         {
             throw new InvalidDataException(

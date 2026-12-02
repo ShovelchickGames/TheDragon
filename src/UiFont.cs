@@ -1,41 +1,97 @@
-// 261130_code
-// 261130_documentation
+// 261202_code
+// 261202_documentation
 
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using StbTrueTypeSharp;
 using TheDragon.Data;
 
 namespace TheDragon;
 
 /// <summary>
-/// Draws text from the font images made by tools/make-ui-font.ps1. For a size between the images, it makes
-/// one of exactly that many screen pixels from the largest image, so text is never stretched or squeezed
-/// much by the sprite batch and stays sharp, however large a card or the window is.
+/// Draws text from a TrueType font, rasterized at run time at the size the text really is on screen, so that
+/// it is as sharp as the screen allows however large a card or the window is. Each size gets its own set of
+/// letter images, made when a letter is first drawn. Where the text is not turned, each letter is also placed
+/// on a whole screen pixel. How far apart letters are does not depend on the screen size, so a line wraps
+/// and fits the same way at every size.
 /// </summary>
-internal sealed class UiFont : IDisposable
+internal sealed unsafe class UiFont : IDisposable
 {
+    // Letter images are made at a size in steps of this part of a pixel; the rest is the sprite batch's scaling.
+    private const int StepsPerPixel = 8;
+    private const int PageSize = 512;
+    // Sizes not drawn for this long are freed once there are more than MaxSizes of them.
+    private const long UnusedMilliseconds = 3000;
+    private const int MaxSizes = 16;
+
     private readonly GraphicsDevice _device;
-    private readonly (FontAtlas Atlas, Texture2D Image, Dictionary<char, FontGlyph> Glyphs)[] _atlases;
-    // Images made from the largest one, by the whole number of screen pixels the text is.
-    private readonly Dictionary<int, (FontAtlas Atlas, Texture2D Image, Dictionary<char, FontGlyph> Glyphs)> _made = [];
-    private Color[]? _source;
+    private readonly byte[] _file;
+    private readonly GCHandle _pin;
+    private readonly StbTrueType.stbtt_fontinfo _info = new();
+    private readonly float _unitsPerEm;
+    private readonly Dictionary<char, float> _advances = [];
+    private readonly Dictionary<int, Strike> _strikes = [];
+    private Vector2 _offset;
+    private float _scale = 1;
+    private bool _snap = true;
 
-    /// <summary>
-    /// Screen pixels per unit of text size, so that a scaled screen picks a large enough font image.
-    /// </summary>
-    public float PixelScale { get; set; } = 1;
+    /// <summary>How far down a line its baseline is, as a part of the text size.</summary>
+    public float BaselineFraction { get; }
 
-    /// <summary>Loads a font file and its images.</summary>
-    /// <param name="device">The graphics device to load the images on.</param>
+    /// <summary>The height of a capital letter or digit, as a part of the text size.</summary>
+    public float CapHeightFraction { get; }
+
+    /// <summary>The height of a line, as a part of the text size.</summary>
+    public float LineHeightFraction { get; }
+
+    /// <summary>Loads a font file.</summary>
+    /// <param name="device">The graphics device the letter images are made on.</param>
     /// <param name="data">The loader for the AppData files.</param>
-    /// <param name="file">The font file's path inside AppData.</param>
+    /// <param name="file">The font settings file's path inside AppData.</param>
+    /// <exception cref="InvalidDataException">The font file is missing or is not a TrueType font.</exception>
     public UiFont(GraphicsDevice device, GameData data, string file)
     {
         _device = device;
-        _atlases = [.. data.Load<FontFile>(file).Atlases
-            .OrderBy(atlas => atlas.Size)
-            .Select(atlas => (atlas, data.LoadTexture(device, atlas.Image),
-                atlas.Glyphs.ToDictionary(glyph => (char)glyph.Code)))];
+        FontFile settings = data.Load<FontFile>(file);
+        string path = data.AssetPath(settings.File);
+        try
+        {
+            _file = File.ReadAllBytes(path);
+        }
+        catch (IOException error)
+        {
+            throw new InvalidDataException($"{path} (named by {file}) cannot be read.\n{error.Message}", error);
+        }
+
+        _pin = GCHandle.Alloc(_file, GCHandleType.Pinned);
+        if (StbTrueType.stbtt_InitFont(_info, (byte*)_pin.AddrOfPinnedObject(), 0) == 0)
+        {
+            _pin.Free();
+            throw new InvalidDataException($"{path} (named by {file}) is not a TrueType font the game can read.");
+        }
+
+        _unitsPerEm = 1 / StbTrueType.stbtt_ScaleForMappingEmToPixels(_info, 1);
+        int ascent, descent, gap;
+        StbTrueType.stbtt_GetFontVMetrics(_info, &ascent, &descent, &gap);
+        BaselineFraction = settings.BaselineFraction ?? ascent / _unitsPerEm;
+        int left, bottom, right, top;
+        StbTrueType.stbtt_GetCodepointBox(_info, '0', &left, &bottom, &right, &top);
+        CapHeightFraction = top / _unitsPerEm;
+        LineHeightFraction = settings.LineHeightFraction ?? (ascent - descent) / _unitsPerEm;
+    }
+
+    /// <summary>
+    /// Says how text is placed on the screen, so that letters are made at the size they will be and set on
+    /// whole pixels. Call it whenever the sprite batch's transform changes.
+    /// </summary>
+    /// <param name="transform">The matrix the sprite batch is begun with.</param>
+    public void SetTransform(Matrix transform)
+    {
+        _scale = MathF.Sqrt(transform.M11 * transform.M11 + transform.M12 * transform.M12);
+        _offset = new Vector2(transform.M41, transform.M42);
+        // Only text that is drawn straight can sit on the pixel grid.
+        _snap = MathF.Abs(transform.M12) < 1e-4f && MathF.Abs(transform.M21) < 1e-4f && transform.M11 > 0;
     }
 
     /// <summary>Measures a line of text.</summary>
@@ -44,8 +100,10 @@ internal sealed class UiFont : IDisposable
     /// <returns>The width of the line.</returns>
     public float Width(string text, float size)
     {
-        var (atlas, _, glyphs) = Pick(size);
-        return text.Sum(c => Glyph(glyphs, c).Advance) * size / atlas.Size;
+        float total = 0;
+        foreach (char c in text)
+            total += Advance(c);
+        return total * size;
     }
 
     /// <summary>Draws one line centred on a point, shrunk if needed to fit the width.</summary>
@@ -65,18 +123,31 @@ internal sealed class UiFont : IDisposable
             width = maxWidth;
         }
 
-        var (atlas, image, glyphs) = Pick(size);
-        float scale = size / atlas.Size;
-        var position = new Vector2(
-            MathF.Round(centre.X - width / 2), MathF.Round(centre.Y - atlas.LineHeight * scale / 2));
-        foreach (char c in text)
+        Draw(sprites, text, new Vector2(centre.X - width / 2, centre.Y - LineHeightFraction * size / 2), size, color);
+    }
+
+    /// <summary>
+    /// Draws one line of capitals or digits with the middle of their height, and the middle of the line's
+    /// width, on a point, shrunk if needed to fit the width.
+    /// </summary>
+    /// <param name="sprites">A sprite batch that has begun.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="centre">The point to centre on.</param>
+    /// <param name="size">The text size.</param>
+    /// <param name="color">The text colour.</param>
+    /// <param name="maxWidth">The width the text is shrunk to fit.</param>
+    public void DrawMiddle(SpriteBatch sprites, string text, Vector2 centre, float size, Color color,
+        float maxWidth = float.MaxValue)
+    {
+        float width = Width(text, size);
+        if (width > maxWidth)
         {
-            FontGlyph glyph = Glyph(glyphs, c);
-            sprites.Draw(image, position - new Vector2(atlas.Padding * scale, 0),
-                new Rectangle(glyph.X, glyph.Y, glyph.Width, atlas.LineHeight), color, 0, Vector2.Zero,
-                scale, SpriteEffects.None, 0);
-            position.X += glyph.Advance * scale;
+            size *= maxWidth / width;
+            width = maxWidth;
         }
+
+        float top = centre.Y + CapHeightFraction * size / 2 - BaselineFraction * size;
+        Draw(sprites, text, new Vector2(centre.X - width / 2, top), size, color);
     }
 
     /// <summary>Draws one line from its top left corner, shrunk if needed to fit the width.</summary>
@@ -89,10 +160,11 @@ internal sealed class UiFont : IDisposable
     public void DrawLeft(SpriteBatch sprites, string text, Vector2 topLeft, float size, Color color,
         float maxWidth = float.MaxValue)
     {
-        float width = Math.Min(Width(text, size), maxWidth);
-        var (atlas, _, _) = Pick(size);
-        DrawCentred(sprites, text, topLeft + new Vector2(width / 2, atlas.LineHeight * size / atlas.Size / 2),
-            size, color, maxWidth);
+        float width = Width(text, size);
+        if (width > maxWidth)
+            size *= maxWidth / width;
+
+        Draw(sprites, text, topLeft, size, color);
     }
 
     /// <summary>Breaks text into lines at its spaces.</summary>
@@ -115,139 +187,190 @@ internal sealed class UiFont : IDisposable
         return lines;
     }
 
-    // The smallest image at least as large as the text, so letters are only ever scaled down.
-    /// <summary>Chooses the font image for a text size.</summary>
-    /// <param name="size">The text size.</param>
-    /// <returns>The smallest image at least that size, or the largest there is.</returns>
-    private (FontAtlas Atlas, Texture2D Image, Dictionary<char, FontGlyph> Glyphs) Pick(float size)
-    {
-        int wanted = (int)MathF.Round(size * PixelScale);
-        var largest = _atlases[^1];
-        if (wanted < 4 || wanted >= largest.Atlas.Size)
-        {
-            foreach (var entry in _atlases)
-            {
-                if (entry.Atlas.Size >= size * PixelScale)
-                    return entry;
-            }
-
-            return largest;
-        }
-
-        // An image of exactly that size, if the font has one; otherwise one made from the largest.
-        foreach (var entry in _atlases)
-        {
-            if (entry.Atlas.Size == wanted)
-                return entry;
-        }
-
-        if (!_made.TryGetValue(wanted, out var made))
-            _made[wanted] = made = Make(largest, wanted);
-        return made;
-    }
-
-    /// <summary>
-    /// Shrinks a font image to a smaller size, averaging the pixels each new one covers, so thin strokes stay
-    /// even and clear.
-    /// </summary>
-    /// <param name="from">The image to shrink.</param>
-    /// <param name="size">The new text size in pixels.</param>
-    /// <returns>The smaller font image, with its characters placed again.</returns>
-    private (FontAtlas Atlas, Texture2D Image, Dictionary<char, FontGlyph> Glyphs) Make(
-        (FontAtlas Atlas, Texture2D Image, Dictionary<char, FontGlyph> Glyphs) from, int size)
-    {
-        FontAtlas source = from.Atlas;
-        _source ??= GetPixels(from.Image);
-        int sourceWidth = from.Image.Width;
-        float k = size / (float)source.Size;
-        int lineHeight = Math.Max(1, (int)MathF.Ceiling(source.LineHeight * k));
-        int width = Math.Max(64, (int)MathF.Ceiling(from.Image.Width * k));
-
-        // Lay the characters out in rows, with a clear pixel between them.
-        var placed = new List<(FontGlyph Old, int X, int Y, int Width)>();
-        int x = 0;
-        int y = 0;
-        foreach (FontGlyph glyph in source.Glyphs)
-        {
-            int cell = Math.Max(1, (int)MathF.Round(glyph.Width * k));
-            if (x + cell > width)
-            {
-                x = 0;
-                y += lineHeight + 1;
-            }
-
-            placed.Add((glyph, x, y, cell));
-            x += cell + 1;
-        }
-
-        int height = y + lineHeight;
-        var pixels = new Color[width * height];
-        foreach ((FontGlyph old, int gx, int gy, int cell) in placed)
-        {
-            for (int dy = 0; dy < lineHeight; dy++)
-            {
-                float y0 = old.Y + dy * (float)source.LineHeight / lineHeight;
-                float y1 = old.Y + (dy + 1) * (float)source.LineHeight / lineHeight;
-                for (int dx = 0; dx < cell; dx++)
-                {
-                    float x0 = old.X + dx * (float)old.Width / cell;
-                    float x1 = old.X + (dx + 1) * (float)old.Width / cell;
-                    pixels[(gy + dy) * width + gx + dx] = Average(_source, sourceWidth, x0, x1, y0, y1);
-                }
-            }
-        }
-
-        var image = new Texture2D(_device, width, height);
-        image.SetData(pixels);
-        FontGlyph[] glyphs = [.. placed.Select(p => new FontGlyph(p.Old.Code, p.X, p.Y, p.Width, p.Old.Advance * k))];
-        var atlas = new FontAtlas("", size, lineHeight, (int)MathF.Round(source.Padding * k), glyphs);
-        return (atlas, image, glyphs.ToDictionary(glyph => (char)glyph.Code));
-    }
-
-    private static Color[] GetPixels(Texture2D image)
-    {
-        var pixels = new Color[image.Width * image.Height];
-        image.GetData(pixels);
-        return pixels;
-    }
-
-    // The average of the pixels in a box, where the edges may cut pixels. The pixels are premultiplied.
-    private static Color Average(Color[] pixels, int width, float x0, float x1, float y0, float y1)
-    {
-        float r = 0, g = 0, b = 0, a = 0, total = 0;
-        for (int py = (int)MathF.Floor(y0); py < (int)MathF.Ceiling(y1); py++)
-        {
-            float wy = MathF.Min(py + 1, y1) - MathF.Max(py, y0);
-            for (int px = (int)MathF.Floor(x0); px < (int)MathF.Ceiling(x1); px++)
-            {
-                float weight = wy * (MathF.Min(px + 1, x1) - MathF.Max(px, x0));
-                Color c = pixels[py * width + px];
-                r += c.R * weight;
-                g += c.G * weight;
-                b += c.B * weight;
-                a += c.A * weight;
-                total += weight;
-            }
-        }
-
-        return total <= 0
-            ? Color.Transparent
-            : new Color((byte)MathF.Round(r / total), (byte)MathF.Round(g / total), (byte)MathF.Round(b / total),
-                (byte)MathF.Round(a / total));
-    }
-
-    /// <summary>Frees the font images this font made. The ones loaded from files belong to the loader.</summary>
+    /// <summary>Frees the letter images and the font.</summary>
     public void Dispose()
     {
-        foreach (var entry in _made.Values)
-            entry.Image.Dispose();
-        _made.Clear();
+        foreach (Strike strike in _strikes.Values)
+            strike.Dispose();
+        _strikes.Clear();
+        if (_pin.IsAllocated)
+            _pin.Free();
     }
 
-    /// <summary>Finds a character in a font image.</summary>
-    /// <param name="glyphs">The image's characters.</param>
-    /// <param name="c">The character wanted.</param>
-    /// <returns>The character, or <c>?</c> if the font does not have it.</returns>
-    private static FontGlyph Glyph(Dictionary<char, FontGlyph> glyphs, char c) =>
-        glyphs.TryGetValue(c, out FontGlyph? glyph) ? glyph : glyphs['?'];
+    /// <summary>Draws a line whose size already fits.</summary>
+    private void Draw(SpriteBatch sprites, string text, Vector2 topLeft, float size, Color color)
+    {
+        float wanted = size * _scale;
+        if (wanted < 1 || text.Length == 0)
+            return;
+
+        Strike strike = GetStrike(wanted);
+        // The letters are a hair larger or smaller than the screen size wanted; this brings them to it.
+        float ratio = wanted / strike.Pixels;
+        Vector2 pen = topLeft * _scale + _offset;
+        float baseline = pen.Y + BaselineFraction * wanted;
+        foreach (char c in text)
+        {
+            Letter letter = strike.Get(c);
+            if (letter.Page is not null)
+            {
+                var corner = new Vector2(pen.X + letter.Left * ratio, baseline + letter.Top * ratio);
+                if (_snap)
+                    corner = new Vector2(MathF.Round(corner.X), MathF.Round(corner.Y));
+                sprites.Draw(letter.Page.Image, (corner - _offset) / _scale, letter.Source, color, 0, Vector2.Zero,
+                    ratio / _scale, SpriteEffects.None, 0);
+            }
+
+            pen.X += Advance(c) * wanted;
+        }
+    }
+
+    /// <summary>How far a letter moves the pen, as a part of the text size.</summary>
+    private float Advance(char c)
+    {
+        if (!_advances.TryGetValue(c, out float advance))
+        {
+            int glyph = GlyphIndex(c);
+            int width, bearing;
+            StbTrueType.stbtt_GetGlyphHMetrics(_info, glyph, &width, &bearing);
+            _advances[c] = advance = width / _unitsPerEm;
+        }
+
+        return advance;
+    }
+
+    /// <summary>Finds a letter in the font, or the question mark if the font has no such letter.</summary>
+    private int GlyphIndex(char c)
+    {
+        int glyph = StbTrueType.stbtt_FindGlyphIndex(_info, c);
+        return glyph != 0 || c == '?' ? glyph : StbTrueType.stbtt_FindGlyphIndex(_info, '?');
+    }
+
+    /// <summary>Gets the letter images for a size, freeing old sizes that are no longer drawn.</summary>
+    private Strike GetStrike(float pixels)
+    {
+        int key = Math.Max(1, (int)MathF.Round(pixels * StepsPerPixel));
+        long now = Environment.TickCount64;
+        if (!_strikes.TryGetValue(key, out Strike? strike))
+        {
+            if (_strikes.Count >= MaxSizes)
+            {
+                foreach (int old in _strikes.Where(pair => now - pair.Value.LastUsed > UnusedMilliseconds)
+                    .Select(pair => pair.Key).ToList())
+                {
+                    _strikes[old].Dispose();
+                    _strikes.Remove(old);
+                }
+            }
+
+            _strikes[key] = strike = new Strike(this, key / (float)StepsPerPixel);
+        }
+
+        strike.LastUsed = now;
+        return strike;
+    }
+
+    /// <summary>One letter's place in an image, and how far its corner is from where the pen is.</summary>
+    private readonly record struct Letter(Page? Page, Rectangle Source, int Left, int Top);
+
+    /// <summary>An image that letters are packed into, row by row.</summary>
+    private sealed class Page(GraphicsDevice device, int size) : IDisposable
+    {
+        public Texture2D Image { get; } = new(device, size, size);
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int RowHeight { get; set; }
+        public int Size => Image.Width;
+
+        public void Dispose() => Image.Dispose();
+    }
+
+    /// <summary>All the letters made at one size.</summary>
+    private sealed class Strike : IDisposable
+    {
+        private readonly UiFont _font;
+        private readonly float _scale;
+        private readonly Dictionary<char, Letter> _letters = [];
+        private readonly List<Page> _pages = [];
+
+        public Strike(UiFont font, float pixels)
+        {
+            _font = font;
+            Pixels = pixels;
+            _scale = StbTrueType.stbtt_ScaleForMappingEmToPixels(font._info, pixels);
+        }
+
+        public float Pixels { get; }
+        public long LastUsed { get; set; }
+
+        public Letter Get(char c)
+        {
+            if (!_letters.TryGetValue(c, out Letter letter))
+                _letters[c] = letter = Make(c);
+            return letter;
+        }
+
+        /// <summary>Makes a letter's image, clear of its neighbours by a transparent pixel on every side.</summary>
+        private Letter Make(char c)
+        {
+            StbTrueType.stbtt_fontinfo info = _font._info;
+            int glyph = _font.GlyphIndex(c);
+            int x0, y0, x1, y1;
+            StbTrueType.stbtt_GetGlyphBitmapBox(info, glyph, _scale, _scale, &x0, &y0, &x1, &y1);
+            int width = x1 - x0;
+            int height = y1 - y0;
+            if (width <= 0 || height <= 0)
+                return default;
+
+            var coverage = new byte[width * height];
+            fixed (byte* output = coverage)
+                StbTrueType.stbtt_MakeGlyphBitmap(info, output, width, height, width, _scale, _scale, glyph);
+
+            // The image is premultiplied, as the sprite batch expects.
+            var pixels = new Color[width * height];
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i] = new Color(coverage[i], coverage[i], coverage[i], coverage[i]);
+
+            Page page = Place(width + 2, height + 2, out int x, out int y);
+            page.Image.SetData(0, new Rectangle(x + 1, y + 1, width, height), pixels, 0, pixels.Length);
+            return new Letter(page, new Rectangle(x + 1, y + 1, width, height), x0, y0);
+        }
+
+        /// <summary>Finds room for a rectangle, starting a new image when the last is full.</summary>
+        private Page Place(int width, int height, out int x, out int y)
+        {
+            Page? page = _pages.Count > 0 ? _pages[^1] : null;
+            if (page is not null)
+            {
+                if (page.X + width > page.Size)
+                {
+                    page.X = 0;
+                    page.Y += page.RowHeight;
+                    page.RowHeight = 0;
+                }
+
+                if (page.Y + height > page.Size || width > page.Size)
+                    page = null;
+            }
+
+            if (page is null)
+            {
+                page = new Page(_font._device, Math.Max(PageSize, Math.Max(width, height)));
+                _pages.Add(page);
+            }
+
+            x = page.X;
+            y = page.Y;
+            page.X += width;
+            page.RowHeight = Math.Max(page.RowHeight, height);
+            return page;
+        }
+
+        public void Dispose()
+        {
+            foreach (Page page in _pages)
+                page.Dispose();
+            _pages.Clear();
+        }
+    }
 }

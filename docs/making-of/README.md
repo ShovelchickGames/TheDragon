@@ -27,3 +27,11 @@ A running, human-readable story of how the game gets built: what we decided, wha
 | 019 | 2026-12-02 | [The Blue and Green Slimes](019-the-slimes.md) | The Blue and Green Slimes get a deck of their own color. |
 | 020 | 2026-12-02 | [The Purple, Red and Rainbow Slimes](020-more-slimes.md) | The last three slimes get decks, the Rainbow Slimes using every color but Colorless. |
 | 021 | 2026-12-02 | [The Spiders](021-the-spiders.md) | The Spiders get a Purple, Green and Red deck of their own ten cards. |
+| 022 | 2026-12-02 | [Mob colors](022-mob-colors.md) | Each mob can have a color of its own, separate from its cards. |
+| 023 | 2026-12-02 | [Crisp text and dashed slots](023-crisp-text.md) | Text is rasterized at its on-screen size from TrueType fonts, and empty slots get a 1 pixel dashed outline. |
+| 024 | 2026-12-02 | [Portrait rings](024-portrait-rings.md) | Portraits get a ring in their colors; a mob can have several colors, and the Rats are Purple and Red. |
+| 025 | 2026-12-02 | [The life badge](025-life-badge.md) | Life moves into a circle at the bottom of each portrait, the ring is 5 pixels, and the middle line is gone. |
+| 026 | 2026-12-02 | [Pile badges](026-pile-badges.md) | Deck, discard and destroyed counts move into small circles that follow the portrait ring. |
+| 027 | 2026-12-02 | [Portraits in the corners](027-corner-portraits.md) | Portraits sit in the window corners, End Turn moves left, and the pile badges grow. |
+| 028 | 2026-12-02 | [The mana badge](028-mana-badge.md) | Mana moves into a badge at the top of each portrait, and names sit below the portraits. |
+| 029 | 2026-12-02 | [A boxed mana counter and bigger portraits](029-bigger-portraits.md) | The mana counter becomes a rounded box and the portraits and counters grow 25%. |

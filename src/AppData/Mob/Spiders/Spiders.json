@@ -1,6 +1,7 @@
 {
   "name": "Spiders",
   "description": "A swarm of spiders with vividly patterned legs and carapaces.",
+  "colors": ["Green"],
   "cards": [
     { "id": "spiderling", "name": "Spiderling", "cost": 1, "attack": 1, "defense": 1, "color": "Green", "subtype": "Spider" },
     { "id": "cellar-spider", "name": "Cellar Spider", "cost": 1, "attack": 1, "defense": 2, "color": "Purple", "subtype": "Spider" },

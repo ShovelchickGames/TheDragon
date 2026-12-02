@@ -1,6 +1,7 @@
 {
   "name": "Hags",
   "description": "A coven of watchful witches in black and crimson robes.",
+  "colors": ["Purple"],
   "cards": [
     { "id": "hedge-hag", "name": "Hedge Hag", "cost": 1, "attack": 1, "defense": 2, "color": "Purple", "subtype": "Hag" },
     { "id": "bog-hag", "name": "Bog Hag", "cost": 1, "attack": 2, "defense": 1, "color": "Red", "subtype": "Hag" },

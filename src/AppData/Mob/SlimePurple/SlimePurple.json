@@ -1,6 +1,7 @@
 {
   "name": "Purple Slime",
   "description": "Three viscous violet slimes with rounded lobes and curling crests.",
+  "colors": ["Purple"],
   "cards": [
     { "id": "purple-slimeling", "name": "Purple Slimeling", "cost": 1, "attack": 1, "defense": 1, "color": "Purple", "subtype": "Slime" },
     { "id": "dripping-purple-slime", "name": "Dripping Purple Slime", "cost": 1, "attack": 2, "defense": 1, "color": "Purple", "subtype": "Slime" },

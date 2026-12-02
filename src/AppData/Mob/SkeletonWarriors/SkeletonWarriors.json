@@ -1,6 +1,7 @@
 {
   "name": "Skeleton Warriors",
   "description": "Undead soldiers in faded blue-and-ochre uniforms, carrying battered arms and armor.",
+  "colors": ["Purple"],
   "cards": [
     { "id": "bone-recruit", "name": "Bone Recruit", "cost": 1, "attack": 1, "defense": 2, "color": "Purple", "subtype": "Skeleton Warrior" },
     { "id": "rusted-blade", "name": "Rusted Blade", "cost": 1, "attack": 2, "defense": 1, "color": "Red", "subtype": "Skeleton Warrior" },

@@ -1,6 +1,7 @@
 {
   "name": "Blue Slime",
   "description": "Three slimes with cool blue gel and smooth, watery folds.",
+  "colors": ["Blue"],
   "cards": [
     { "id": "blue-slimeling", "name": "Blue Slimeling", "cost": 1, "attack": 1, "defense": 1, "color": "Blue", "subtype": "Slime" },
     { "id": "dripping-blue-slime", "name": "Dripping Blue Slime", "cost": 1, "attack": 2, "defense": 1, "color": "Blue", "subtype": "Slime" },

@@ -129,6 +129,7 @@ internal sealed record SideSettings(string Character, string Portrait, string? D
 /// <param name="Behavior">How it plays as the computer opponent. Required for the opponent.</param>
 /// <param name="Deck">Its deck, unless Match.json names a deck file for it. An actor not in a match keeps one too.</param>
 /// <param name="Cards">The cards this mob owns. They join the library with the cards of the sets.</param>
+/// <param name="Colors">The colours of the character or mob itself, each naming a frame in Card/Frames.json. They are separate from the colours of its cards.</param>
 internal sealed record CharacterData(
     string Name,
     string Description,
@@ -136,27 +137,39 @@ internal sealed record CharacterData(
     string? Biography = null,
     OpponentBehavior? Behavior = null,
     DeckEntry[]? Deck = null,
-    CardDefinition[]? Cards = null);
+    CardDefinition[]? Cards = null,
+    string[]? Colors = null)
+{
+    /// <summary>Checks that the colours, if there are any, each name a card frame.</summary>
+    /// <param name="file">The file naming the character, used in the error message.</param>
+    /// <param name="frames">The colour names that have a frame.</param>
+    /// <returns>This character.</returns>
+    /// <exception cref="InvalidDataException">The list is empty, repeats a colour, or names one with no frame.</exception>
+    public CharacterData Validate(string file, IEnumerable<string> frames)
+    {
+        if (Colors is null)
+            return this;
 
-/// <summary>AppData/Game/Fonts/UiFont.json, written by tools/make-ui-font.ps1.</summary>
-/// <param name="Atlases">One font image for each size.</param>
-internal sealed record FontFile(FontAtlas[] Atlases);
+        if (Colors.Length == 0)
+            throw new InvalidDataException($"{file} has an empty \"colors\" list; leave it out or name a color.");
+        string[] known = [.. frames];
+        foreach (string color in Colors)
+        {
+            if (!known.Contains(color))
+                throw new InvalidDataException($"{file} has the color \"{color}\", which has no frame in Card/Frames.json.");
+        }
 
-/// <summary>One size of the font.</summary>
-/// <param name="Image">The image holding the characters.</param>
-/// <param name="Size">The text size in pixels.</param>
-/// <param name="LineHeight">The height of a line.</param>
-/// <param name="Padding">The empty margin beside each character.</param>
-/// <param name="Glyphs">Where each character is.</param>
-internal sealed record FontAtlas(string Image, int Size, int LineHeight, int Padding, FontGlyph[] Glyphs);
+        if (Colors.Distinct().Count() != Colors.Length)
+            throw new InvalidDataException($"{file} lists a color more than once in \"colors\".");
+        return this;
+    }
+}
 
-/// <summary>One character in a font image.</summary>
-/// <param name="Code">The character code.</param>
-/// <param name="X">The left of its area.</param>
-/// <param name="Y">The top of its area.</param>
-/// <param name="Width">The width of its area, including padding.</param>
-/// <param name="Advance">How far the next character starts to the right.</param>
-internal sealed record FontGlyph(int Code, int X, int Y, int Width, float Advance);
+/// <summary>AppData/Game/Fonts/UiFont.json and CardFont.json: which font to draw text with.</summary>
+/// <param name="File">The TrueType font file, with its path inside AppData. Its licence sits beside it.</param>
+/// <param name="BaselineFraction">How far down a line the letters' baseline is, as a part of the text size; the font's own if left out.</param>
+/// <param name="LineHeightFraction">The height of a line as a part of the text size; the font's own if left out.</param>
+internal sealed record FontFile(string File, float? BaselineFraction = null, float? LineHeightFraction = null);
 
 /// <summary>AppData/GameBoard/GameBoard.json. Positions are in pixels of the design size.</summary>
 /// <param name="Font">The font file.</param>
@@ -195,9 +208,13 @@ internal sealed record FloatStyle(
     int ShadowOffsetY, int ShadowSpread, float ShadowOpacityFraction);
 
 /// <summary>Text sizes, borders and spacing on the board, in design pixels.</summary>
-/// <param name="DividerThickness">The line between the two halves.</param>
 /// <param name="Panel">The name, life and pile lines beside each portrait.</param>
 /// <param name="Borders">Border thicknesses.</param>
+/// <param name="SlotOutline">The dashed outline of an empty slot.</param>
+/// <param name="PortraitRing">The rings round the portraits.</param>
+/// <param name="LifeBadge">The circle at the bottom of a portrait that shows its life.</param>
+/// <param name="ManaBadge">The rounded box at the top of a portrait that shows its Mana.</param>
+/// <param name="PileBadges">The smaller circles beside it for the deck, discards and destroyed cards.</param>
 /// <param name="Corners">How rounded cards and slots are.</param>
 /// <param name="Card">The face of a card.</param>
 /// <param name="Button">The words on a button.</param>
@@ -208,9 +225,13 @@ internal sealed record FloatStyle(
 /// <param name="EndTurn">The round End Turn button and its light.</param>
 /// <param name="Stack">The instants waiting to resolve.</param>
 internal sealed record BoardStyle(
-    int DividerThickness,
     PanelStyle Panel,
     BorderStyle Borders,
+    SlotOutline SlotOutline,
+    PortraitRing PortraitRing,
+    LifeBadge LifeBadge,
+    ManaBadge ManaBadge,
+    PileBadges PileBadges,
     CornerStyle Corners,
     CardStyle Card,
     ButtonStyle Button,
@@ -371,33 +392,75 @@ internal sealed record SparkStyle(
     string Image, int Count, float Distance, float Size, float MinReachFraction, float FallPixels,
     float FadeStagger, float MinSizeFraction, float SizeStepFraction, float ShrinkFraction);
 
-/// <summary>The lines beside each portrait.</summary>
+/// <summary>The name under each portrait.</summary>
 /// <param name="NameTextSize">The name.</param>
-/// <param name="LifeTextSize">The life total.</param>
-/// <param name="ManaTextSize">The Mana Well.</param>
-/// <param name="PileTextSize">The deck and discard counts.</param>
 /// <param name="LineHeight">The distance from one line to the next.</param>
-/// <param name="EdgeMargin">The space between a portrait and the top or bottom of the board.</param>
-/// <param name="GapBelowPortrait">From the opponent's portrait to the centre of the first line.</param>
-/// <param name="GapAbovePortrait">From the player's last line to the portrait.</param>
+/// <param name="CornerMargin">The space between the window's edges and the nearest ring or badge of a portrait, which sits in a corner.</param>
+/// <param name="GapBelowPortrait">From the bottom of the life badge to the centre of the name under it.</param>
 internal sealed record PanelStyle(
     int NameTextSize,
-    int LifeTextSize,
-    int ManaTextSize,
-    int PileTextSize,
     int LineHeight,
-    int EdgeMargin,
-    int GapBelowPortrait,
-    int GapAbovePortrait);
+    int CornerMargin,
+    int GapBelowPortrait);
 
 /// <summary>Border thicknesses.</summary>
-/// <param name="Slot">An empty slot.</param>
 /// <param name="Card">A card.</param>
 /// <param name="Attacking">The attacking card.</param>
 /// <param name="Hit">What took the hit.</param>
 /// <param name="Button">A button.</param>
 internal sealed record BorderStyle(
-    int Slot, int Card, int Attacking, int Hit, int Button);
+    int Card, int Attacking, int Hit, int Button);
+
+/// <summary>
+/// The box at the top of a portrait that shows its Mana, centred on the coloured ring's middle line. It looks
+/// like the life badge, but is a rounded box wide enough for the Mana and its well. Sizes are design pixels.
+/// </summary>
+/// <param name="Width">The box's width.</param>
+/// <param name="Height">The box's height.</param>
+/// <param name="CornerRadius">How rounded its corners are.</param>
+/// <param name="TextSize">The Mana's size.</param>
+internal sealed record ManaBadge(int Width, int Height, int CornerRadius, int TextSize);
+
+/// <summary>
+/// The smaller circles on the coloured ring: the discards in the middle, the deck on the side nearer the life
+/// badge and the destroyed cards on the other. They look like the life badge, scaled down.
+/// </summary>
+/// <param name="SizeFraction">Their size as a part of the life badge's.</param>
+/// <param name="MiddleDegrees">Where the discard circle's centre is on the ring, in degrees clockwise from the bottom (90 is the left side).</param>
+/// <param name="Gap">The space in design pixels between neighbouring circles, edge to edge.</param>
+internal sealed record PileBadges(float SizeFraction, float MiddleDegrees, int Gap);
+
+/// <summary>
+/// The circle at the bottom of a portrait that shows its life, centred on the coloured ring's middle line.
+/// Sizes are design pixels.
+/// </summary>
+/// <param name="Radius">The circle's radius.</param>
+/// <param name="Fill">The circle's colour.</param>
+/// <param name="Border">The border's colour.</param>
+/// <param name="BorderWidth">The border's thickness.</param>
+/// <param name="TextSize">The life total's size.</param>
+/// <param name="TextColor">The life total's colour.</param>
+internal sealed record LifeBadge(int Radius, Color Fill, Color Border, int BorderWidth, int TextSize, Color TextColor);
+
+/// <summary>
+/// The rings round a portrait: a coloured ring of the colours of whoever is in it, then a thin ring outside it.
+/// </summary>
+/// <param name="Width">The coloured ring's thickness in design pixels.</param>
+/// <param name="OuterWidth">The outer ring's thickness in design pixels.</param>
+/// <param name="OuterColor">The outer ring's colour.</param>
+/// <param name="BlendFraction">How much of an arc is smeared into its neighbour where two colours meet, as a part of 1.</param>
+/// <param name="Colors">The ring's colour for each colour name that has a frame in Card/Frames.json.</param>
+internal sealed record PortraitRing(
+    int Width, int OuterWidth, Color OuterColor, float BlendFraction, Dictionary<string, Color> Colors);
+
+/// <summary>
+/// The outline of an empty slot: a dashed line a set number of screen pixels thick, so that it stays thin
+/// and sharp however large the window is. Unlike other sizes, these are screen pixels, not design pixels.
+/// </summary>
+/// <param name="Width">The line's thickness in screen pixels.</param>
+/// <param name="Dash">The length of each dash in screen pixels.</param>
+/// <param name="Gap">The space between dashes in screen pixels.</param>
+internal sealed record SlotOutline(int Width, float Dash, float Gap);
 
 /// <summary>
 /// The face of a card, from the top: an accent bar, the type and cost, the name, what a spell does, and
@@ -459,7 +522,6 @@ internal sealed record ResultStyle(
 /// <param name="Background">Behind everything.</param>
 /// <param name="OpponentHalf">The top half.</param>
 /// <param name="PlayerHalf">The bottom half.</param>
-/// <param name="Divider">The middle line.</param>
 /// <param name="Slot">The border of an empty slot.</param>
 /// <param name="Card">The colours of cards.</param>
 /// <param name="Attacking">The border of the attacking card.</param>
@@ -475,7 +537,6 @@ internal sealed record BoardColors(
     Color Background,
     Color OpponentHalf,
     Color PlayerHalf,
-    Color Divider,
     Color Slot,
     CardColors Card,
     Color Attacking,
@@ -521,10 +582,9 @@ internal sealed record CardColors(
 /// <param name="HandMaxWidth">The width past which cards in a hand overlap.</param>
 /// <param name="OpponentCastX">Where the opponent's spells leave from, across.</param>
 /// <param name="OpponentCastY">Where the opponent's spells leave from, down.</param>
-/// <param name="SidePanelX">The left of the portraits' column.</param>
 /// <param name="SidePanelWidth">The width of that column.</param>
 /// <param name="PortraitSize">The width and height of a portrait.</param>
-/// <param name="EndTurnButton">The End Turn button, which only needs room for its label.</param>
+/// <param name="EndTurnButton">The End Turn button, centred under the portraits' column.</param>
 /// <param name="PlayAgainButton">The Play Again button.</param>
 internal sealed record BoardLayout(
     int SlotWidth,
@@ -542,11 +602,16 @@ internal sealed record BoardLayout(
     int HandMaxWidth,
     int OpponentCastX,
     int OpponentCastY,
-    int SidePanelX,
     int SidePanelWidth,
     int PortraitSize,
-    ButtonBox EndTurnButton,
+    EndTurnButtonBox EndTurnButton,
     ButtonBox PlayAgainButton);
+
+/// <summary>The End Turn button: its height on the board; it is centred on the portraits' column.</summary>
+/// <param name="Y">The top edge.</param>
+/// <param name="Width">The width.</param>
+/// <param name="Height">The height.</param>
+internal sealed record EndTurnButtonBox(int Y, int Width, int Height);
 
 /// <summary>The area of a button.</summary>
 /// <param name="X">The left edge.</param>
@@ -573,6 +638,7 @@ internal sealed record BoardTiming(
 /// <param name="Mana">Mana left and the well, when casting spends mana.</param>
 /// <param name="Deck">Cards left in a deck.</param>
 /// <param name="Discard">Cards in a discard pile.</param>
+/// <param name="Destroyed">Cards destroyed.</param>
 /// <param name="EndTurn">The End Turn button, its two lines split by a line break.</param>
 /// <param name="PlayAgain">The Play Again button.</param>
 /// <param name="NextBattle">The button after a win with another opponent waiting.</param>
@@ -592,6 +658,7 @@ internal sealed record BoardText(
     string Mana,
     string Deck,
     string Discard,
+    string Destroyed,
     string EndTurn,
     string PlayAgain,
     string NextBattle,

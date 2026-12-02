@@ -1,6 +1,7 @@
 {
   "name": "Zombies",
   "description": "A walking corpse in tattered clothes.",
+  "colors": ["Purple"],
   "cards": [
     { "id": "crawling-zombie", "name": "Crawling Zombie", "cost": 1, "attack": 1, "defense": 2, "color": "Purple", "subtype": "Zombie" },
     { "id": "zombie", "name": "Zombie", "cost": 2, "attack": 2, "defense": 2, "color": "Purple", "subtype": "Zombie" },
