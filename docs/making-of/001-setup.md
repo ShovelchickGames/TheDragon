@@ -14,7 +14,7 @@ Start *The Dragon*, game 4 in the series, from *The Rogue's* engine and content,
 - Renamed the project: `TheDragon.slnx`, `src/TheDragon.csproj`, namespace `TheDragon`, `DragonGame`, `TheDragon.Tests`, the assembly and manifest name, and the window title ("The Dragon").
 - Kept every file that was already here (README, AGENT.md, LICENSE, `.gitignore`, `docs/` placeholders, `agents/`, `.github/`) exactly as it was.
 - Made a new title word image, `Game/TitleScreen/Dragon.png` ("DRAGON", Arial Black, 2304 px wide, black on transparent), and pointed `TitleScreen.json` and `TitleScreenArt.json` at it. It was drawn with a one-off script on macOS, because `tools/make-title-art.ps1` needs Windows.
-- Added this journal and `docs/SERIES-CONVENTIONS.md`, a copy of *The Rogue's* series conventions, because `AGENT.md` here does not contain them.
+- Added this journal and `.github/agents/Dungine-Series-Conventions.md`, a copy of *The Rogue's* series conventions, because `AGENT.md` here does not contain them.
 
 ## Decisions and trade-offs
 

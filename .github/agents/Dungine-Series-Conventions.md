@@ -1,10 +1,6 @@
 # Series conventions
 
-Copied from *The Rogue's* `AGENT.md`, which `AGENT.md` here does not yet contain. Update this file when a convention changes. Move it into `AGENT.md` if the owner wants it there.
-
-## Making-of journal
-
-This project keeps a human-readable development journal in [`docs/making-of/`](docs/making-of/README.md). When your work changes the game (features, setup, tooling, notable decisions or problems), add a numbered chapter there using the template and conventions in that README, put images or attachments in `docs/making-of/assets/<chapter>/`, and add the chapter to the index table. Do this as part of the task, not afterwards.
+Copied from *The Rogue's* `AGENT.md`, which `AGENT.md` here does not contain. Update this file when a convention changes.
 
 These games form a series that builds toward a complex card/RPG. *The Knight*, a simple card game, is the first, *The Wizard* is the second, *The Rogue* is the third, and *The Dragon*, this game, is the fourth. *The Dragon* builds on *The Rogue's* engine and content. Each game is its own MonoGame project in its own repository. Copy this section into each new game and update it there when a convention changes. When an earlier game's repository is available, treat it as read-only reference unless the owner asks for a change to it.
 
@@ -24,7 +20,7 @@ These games form a series that builds toward a complex card/RPG. *The Knight*, a
 
 ### AppData-first design
 
-The game is defined by [`src/AppData/`](src/AppData/README.md); the source code is the engine that makes it work.
+The game is defined by [`src/AppData/`](../../src/AppData/README.md); the source code is the engine that makes it work.
 
 - Put configuration, rules, lists, tuning values, text, colours and images in `AppData/`, as JSON wherever the content is data. Keep source files for code and logic.
 - When adding a feature, define its data first and have the code read it. Do not hard-code values that change what the game is.
@@ -32,7 +28,7 @@ The game is defined by [`src/AppData/`](src/AppData/README.md); the source code 
 - Files that set up the game as a whole sit in `Game/` (`Game.json`, `Input.json`, `Flow.json`, `Pak.json`, `Fonts/`, `SGIntro/`, `TitleScreen/`). Other screens have their own folders with their settings and images (`Dungine/`, `GameBoard/`).
 - Heroes, villains and other named characters go in `Actor/<Name>/`. Monsters go in `Mob/<Type>/`.
 - List new files and folders in `src/AppData/README.md`.
-- Publishing makes a self-contained executable and `AppData.pak`, a zip of `AppData/`, beside it. `AppData/` keeps art at full size; `tools/PakImages` shrinks the images that `AppData/Game/Pak.json` names in the packed copy only. `AppData/` is not embedded in the executable.
+- Publishing makes a self-contained executable and `AppData.pak`, a zip of `AppData/`, beside it. `AppData/` keeps art at full size; `tools/PakImages` applies `AppData/Game/Pak.json` to the packed copy only: its `exclude` list leaves files out (images the game does not use yet, such as the front and side views) and its `resize` list shrinks images. `AppData/` is not embedded in the executable.
 - The first time it runs, a published game unpacks `AppData.pak` to `AppData/` beside itself; it reads that folder and never writes to it again.
 
 ### Naming
@@ -50,10 +46,9 @@ The game is defined by [`src/AppData/`](src/AppData/README.md); the source code 
 
 ### Making-of journal
 
-- Follow [`docs/making-of/README.md`](docs/making-of/README.md): one numbered, dated chapter for each meaningful step, never renumbered, honest about what was verified.
+- Follow [`docs/making-of/README.md`](../../docs/making-of/README.md): one numbered, dated chapter for each meaningful step, never renumbered, honest about what was verified. When your work changes the game (features, setup, tooling, notable decisions or problems), add the chapter as part of the task, not afterwards. Use the template and conventions in that README, put images or attachments in `docs/making-of/assets/<chapter>/`, and add the chapter to the index table.
 - End each game with a "What carries forward" chapter: the code, data formats, conventions and lessons the next game should take, and what it should leave behind.
 
 ### Shared code
 
 Each game currently holds its own code. If a later game needs much of the same code (such as the scene system, the `AppData` loader or the studio intro), it may move into a common engine library in its own repository. Do that when a second game actually needs it, not before.
-

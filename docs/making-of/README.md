@@ -17,3 +17,13 @@ A running, human-readable story of how the game gets built: what we decided, wha
 | 009 | 2026-12-01 | [One-bit stonework](009-one-bit-stonework.md) | Dithered the dungeon entrance and softened the SGIntro chest outline. |
 | 010 | 2026-12-01 | [Block lettering](010-block-lettering.md) | Rebuilt the Dungine title card and smoothed the SGIntro profile. |
 | 011 | 2026-12-01 | [Card playability](011-card-playability.md) | Dimmed cards that cannot be played and gave playable cards a matching glow. |
+| 012 | 2026-12-02 | [A leaner pack](012-leaner-pack.md) | Unused front and side views are left out of `AppData.pak`, cutting it from 100 MB to 13 MB. |
+| 013 | 2026-12-02 | [The Bats](013-the-bats.md) | The Bats become a Purple opponent with their own ten cards and a 40-card deck. |
+| 014 | 2026-12-02 | [The Hags](014-the-hags.md) | The Hags get a Red and Purple deck of their own ten cards. |
+| 015 | 2026-12-02 | [The Kobolds](015-the-kobolds.md) | The Kobolds get a Red deck of their own ten cards. |
+| 016 | 2026-12-02 | [The Ogres](016-the-ogres.md) | The Ogres get a Purple and Green deck of their own ten cards. |
+| 017 | 2026-12-02 | [The Skeletons](017-the-skeletons.md) | The Skeletons get a Purple deck of their own ten cards. |
+| 018 | 2026-12-02 | [The Skeleton Warriors](018-the-skeleton-warriors.md) | The Skeleton Warriors get a Purple and Red deck of their own ten cards. |
+| 019 | 2026-12-02 | [The Blue and Green Slimes](019-the-slimes.md) | The Blue and Green Slimes get a deck of their own color. |
+| 020 | 2026-12-02 | [The Purple, Red and Rainbow Slimes](020-more-slimes.md) | The last three slimes get decks, the Rainbow Slimes using every color but Colorless. |
+| 021 | 2026-12-02 | [The Spiders](021-the-spiders.md) | The Spiders get a Purple, Green and Red deck of their own ten cards. |

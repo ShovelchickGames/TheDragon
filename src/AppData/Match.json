@@ -12,6 +12,10 @@
     {
       "character": "Mob/Zombies/Zombies.json",
       "portrait": "Mob/Zombies/Zombies-Portrait.png"
+    },
+    {
+      "character": "Mob/Bats/Bats.json",
+      "portrait": "Mob/Bats/Bats-Portrait.png"
     }
   ]
 }

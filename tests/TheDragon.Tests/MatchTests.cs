@@ -444,7 +444,7 @@ public class MatchTests
     }
 
     /// <summary>
-    /// The shipped library is Alpha00 (150 cards, 50 each of White, Blue and Green) plus the Rats' and Zombies'
+    /// The shipped library is Alpha00 (150 cards, 50 each of White, Blue and Green) plus the Rats', Zombies', Bats', Hags', Kobolds', Ogres', Skeletons' and Skeleton Warriors', Blue, Green, Purple, Red and Rainbow Slimes' and Spiders'
     /// own cards, and every deck is made of one color.
     /// </summary>
     [Fact]
@@ -453,8 +453,8 @@ public class MatchTests
         using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
         GameRules rules = data.Load<GameRules>("Rules/Rules.json");
         CardSet library = data.LoadSets();
-        Assert.Equal(170, library.Cards.Length);
-        Assert.Equal(170, library.Cards.Select(card => card.Name).Distinct().Count());
+        Assert.Equal(290, library.Cards.Length);
+        Assert.Equal(290, library.Cards.Select(card => card.Name).Distinct().Count());
         Assert.All(library.Cards, card => card.Validate("library"));
 
         CardFrameSettings frames = data.Load<CardFrameSettings>("Card/Frames.json");
@@ -477,12 +477,24 @@ public class MatchTests
             ("Actor/Mordenhalden/Mordenhalden.json", "Blue"),
             ("Mob/Rats/Rats.json", "Purple"),
             ("Mob/Zombies/Zombies.json", "Purple"),
+            ("Mob/Bats/Bats.json", "Purple"),
+            ("Mob/Hags/Hags.json", "Purple and Red"),
+            ("Mob/Kobolds/Kobolds.json", "Red"),
+            ("Mob/Ogres/Ogres.json", "Purple and Green"),
+            ("Mob/Skeletons/Skeletons.json", "Purple"),
+            ("Mob/SkeletonWarriors/SkeletonWarriors.json", "Purple and Red"),
+            ("Mob/SlimeBlue/SlimeBlue.json", "Blue"),
+            ("Mob/SlimeGreen/SlimeGreen.json", "Green"),
+            ("Mob/SlimePurple/SlimePurple.json", "Purple"),
+            ("Mob/SlimeRed/SlimeRed.json", "Red"),
+            ("Mob/SlimeRainbow/SlimeRainbow.json", "Purple and Red and White and Blue and Green"),
+            ("Mob/Spiders/Spiders.json", "Purple and Green and Red"),
         ];
         foreach ((string character, string color) in decks)
         {
             List<CardDefinition> deck = data.LoadDeck(new SideSettings(character, ""), rules);
             Assert.Equal(40, deck.Count);
-            Assert.All(deck, card => Assert.Equal(color, card.Color));
+            Assert.All(deck, card => Assert.Contains(card.Color!, color.Split(" and ")));
         }
     }
 
@@ -628,7 +640,7 @@ public class MatchTests
         GameRules rules = data.Load<GameRules>("Rules/Rules.json");
         MatchSettings setup = data.Load<MatchSettings>("Match.json");
         Assert.Equal("Mordenhalden", data.Load<CharacterData>(setup.Player.Character).Name);
-        Assert.Equal(["Rats", "Zombies"],
+        Assert.Equal(["Rats", "Zombies", "Bats"],
             setup.Opponents.Select(side => data.Load<CharacterData>(side.Character).Name));
 
         // Sir Roderick is in no match, but his deck must load and play.

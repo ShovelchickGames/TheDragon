@@ -25,7 +25,8 @@ namespace PakImages
 {
     /// <summary>AppData/Game/Pak.json</summary>
     /// <param name="Resize">The images to shrink as they are packed.</param>
-    internal sealed record PakSettings(ResizeRule[] Resize);
+    /// <param name="Exclude">Files left out of the pack, as patterns like those of <see cref="ResizeRule.Files"/>. Optional.</param>
+    internal sealed record PakSettings(ResizeRule[] Resize, string[]? Exclude = null);
 
     /// <summary>One group of images and the size they are packed at.</summary>
     /// <param name="Files">A path inside AppData; "*" stands for any part of one folder or file name.</param>
@@ -43,7 +44,7 @@ namespace PakImages
             RespectRequiredConstructorParameters = true,
         };
 
-        /// <summary>Shrinks every image a rule names.</summary>
+        /// <summary>Removes the files the settings exclude, then shrinks every image a rule names.</summary>
         /// <param name="settingsFile">The pack settings.</param>
         /// <param name="folder">The staged copy, which is changed.</param>
         /// <exception cref="InvalidDataException">A rule is wrong, matches nothing, or names an unreadable image.</exception>
@@ -51,6 +52,17 @@ namespace PakImages
         {
             PakSettings settings = JsonSerializer.Deserialize<PakSettings>(File.ReadAllText(settingsFile), Options)
                 ?? throw new InvalidDataException("The file is empty.");
+
+            foreach (string pattern in settings.Exclude ?? [])
+            {
+                string[] left = Find(folder, pattern);
+                if (left.Length == 0)
+                    throw new InvalidDataException($"No files match {pattern}.");
+
+                foreach (string file in left)
+                    File.Delete(file);
+                Console.WriteLine($"{pattern}: {left.Length} left out.");
+            }
 
             foreach (ResizeRule rule in settings.Resize)
             {
