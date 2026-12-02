@@ -163,6 +163,26 @@ internal sealed record CardDefinition(
     /// <summary>True for a spell that is cast on a creature: one that damages or gives defense.</summary>
     public bool NeedsTarget => Damage > 0 || DefenseBonus > 0;
 
+    /// <summary>
+    /// Compares what the card does with another card of the same name. A card printed in more than one set
+    /// must play the same in each: only its art, frame, flavor text and animation may differ.
+    /// </summary>
+    /// <param name="other">The other print of the card.</param>
+    /// <returns>The first thing that differs, or null if the two play the same.</returns>
+    public string? DifferenceFrom(CardDefinition other) =>
+        Cost != other.Cost ? "its cost"
+        : Type != other.Type ? "its type"
+        : Attack != other.Attack ? "its attack"
+        : Defense != other.Defense ? "its defense"
+        : Damage != other.Damage ? "its damage"
+        : DefenseBonus != other.DefenseBonus ? "its defense bonus"
+        : Heal != other.Heal ? "its heal"
+        : Draw != other.Draw ? "its draw"
+        : Mana != other.Mana ? "its mana"
+        : Color != other.Color ? "its color"
+        : Subtype != other.Subtype ? "its subtype"
+        : null;
+
     /// <summary>Checks that the card has the numbers its type uses, and no others.</summary>
     /// <param name="file">The file naming the card, used in the error message.</param>
     /// <returns>This card.</returns>
@@ -181,9 +201,46 @@ internal sealed record CardDefinition(
                 $"{file}: card \"{Id}\" needs a defense if it is a creature, or exactly one of damage, defenseBonus, heal, draw and mana if it is a sorcery or instant.");
     }
 }
-/// <summary>A set of cards, such as AppData/Set/TheWizard.json.</summary>
-/// <param name="Cards">The cards the file defines.</param>
+/// <summary>All the cards of a game, or of any list of cards.</summary>
+/// <param name="Cards">The cards.</param>
 internal sealed record CardSet(CardDefinition[] Cards);
+
+/// <summary>
+/// A set file, such as AppData/Set/TheRogue.json. Every card in it has an id of its set's code, a hyphen, and
+/// its name with underscores for spaces, such as <c>DRGN-Flint_Urchin</c>.
+/// </summary>
+/// <param name="Name">The set's name, such as "The Dragon".</param>
+/// <param name="Code">The set's code: four capital letters, such as "DRGN".</param>
+/// <param name="Cards">The cards the set prints.</param>
+internal sealed record SetFile(string Name, string Code, CardDefinition[] Cards)
+{
+    /// <summary>The id a card of this name has in a set with this code.</summary>
+    /// <param name="code">The set code.</param>
+    /// <param name="name">The card's name.</param>
+    /// <returns>The code, a hyphen and the name with underscores for spaces.</returns>
+    public static string IdFor(string code, string name) => $"{code}-{name.Replace(' ', '_')}";
+
+    /// <summary>Checks the code and that every card's id follows from it and the card's name.</summary>
+    /// <param name="file">The set file, used in error messages.</param>
+    /// <returns>This set.</returns>
+    /// <exception cref="InvalidDataException">The code is not four capitals, or an id does not match.</exception>
+    public SetFile Validate(string file)
+    {
+        if (Code.Length != 4 || !Code.All(c => c is >= 'A' and <= 'Z'))
+            throw new InvalidDataException($"{file} has the set code \"{Code}\"; it must be four capital letters.");
+        foreach (CardDefinition card in Cards)
+        {
+            string expected = IdFor(Code, card.Name);
+            if (card.Id != expected)
+            {
+                throw new InvalidDataException(
+                    $"{file}: the card \"{card.Name}\" has the id \"{card.Id}\"; in set {Code} it must be \"{expected}\".");
+            }
+        }
+
+        return this;
+    }
+}
 
 /// <summary>One line of a deck list.</summary>
 /// <param name="Card">The <see cref="CardDefinition.Id"/> of the card.</param>

@@ -19,6 +19,7 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
     // Dashed outline images by their shape in screen pixels, with when each was last drawn.
     private readonly Dictionary<(int Width, int Height, int Radius, int Line, float Dash, float Gap), (Texture2D Image, long Used)> _dashed = [];
     private readonly Dictionary<string, (Texture2D Image, long Used)> _rings = [];
+    private readonly Dictionary<string, (Texture2D Image, long Used)> _bands = [];
     private Vector2 _offset;
 
     /// <summary>Screen pixels per drawing unit.</summary>
@@ -301,6 +302,91 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws a band that curves with a circle, centred at the top of it, with rounded ends and a border: the
+    /// shape of a ring's middle line made thick. It is made at the size it has on screen, on whole pixels.
+    /// </summary>
+    /// <param name="sprites">A sprite batch that has begun.</param>
+    /// <param name="centre">The circle's centre in drawing units.</param>
+    /// <param name="radius">The radius of the band's middle line.</param>
+    /// <param name="thickness">How thick the band is, across the ring.</param>
+    /// <param name="length">How long the band is from tip to tip, along the ring.</param>
+    /// <param name="borderWidth">The border's thickness inside the edge.</param>
+    /// <param name="fill">The band's colour.</param>
+    /// <param name="border">The border's colour.</param>
+    public void ArcBand(SpriteBatch sprites, Vector2 centre, float radius, float thickness, float length,
+        int borderWidth, Color fill, Color border)
+    {
+        Vector2 screen = centre * PixelScale + _offset;
+        var middle = new Vector2(MathF.Round(screen.X), MathF.Round(screen.Y));
+        float r = radius * PixelScale;
+        float t = thickness * PixelScale;
+        float line = borderWidth * PixelScale;
+        // Half the angle the middle line spans, between the centres of the two rounded ends.
+        float half = Math.Min(MathF.PI / 2, (length - thickness) / 2 * PixelScale / r);
+        string key = $"band|{r:F2}|{t:F2}|{line:F2}|{half:F4}|{fill.PackedValue}|{border.PackedValue}";
+        long now = Environment.TickCount64;
+        if (!_bands.TryGetValue(key, out var entry))
+        {
+            if (_bands.Count >= 8)
+            {
+                foreach (string old in _bands.Where(pair => now - pair.Value.Used > 3000).Select(pair => pair.Key).ToList())
+                {
+                    _bands[old].Image.Dispose();
+                    _bands.Remove(old);
+                }
+            }
+
+            entry = (MakeBand(r, t, line, half, fill, border), now);
+        }
+
+        _bands[key] = (entry.Image, now);
+        // The image's top left is this far from the circle's centre, in screen pixels.
+        var corner = new Vector2(middle.X - BandLeft(r, t, half), middle.Y - r - t / 2 - 2);
+        corner = new Vector2(MathF.Round(corner.X), MathF.Round(corner.Y));
+        sprites.Draw(entry.Image, (corner - _offset) / PixelScale, null, Color.White, 0, Vector2.Zero,
+            1 / PixelScale, SpriteEffects.None, 0);
+    }
+
+    /// <summary>How far left of the circle's centre a band's image reaches, in whole pixels.</summary>
+    private static float BandLeft(float r, float t, float half) =>
+        MathF.Ceiling(r * MathF.Sin(half) + t / 2 + 2);
+
+    /// <summary>Makes a band's image, with the circle's centre at a whole pixel offset from its edges.</summary>
+    private Texture2D MakeBand(float r, float t, float line, float half, Color fill, Color border)
+    {
+        int left = (int)BandLeft(r, t, half);
+        int width = 2 * left;
+        int top = (int)MathF.Ceiling(r + t / 2 + 2);
+        int bottom = (int)MathF.Ceiling(-r * MathF.Cos(half) + t / 2 + 2);
+        int height = Math.Max(1, top + Math.Max(0, bottom));
+        var pixels = new Color[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                // Position from the circle's centre, with y up the page.
+                float dx = x + 0.5f - left;
+                float dy = y + 0.5f - top;
+                float angle = Math.Clamp(MathF.Atan2(dx, -dy), -half, half);
+                float nearestX = r * MathF.Sin(angle);
+                float nearestY = -r * MathF.Cos(angle);
+                float distance = MathF.Sqrt((dx - nearestX) * (dx - nearestX) + (dy - nearestY) * (dy - nearestY));
+                float outer = Math.Clamp(t / 2 - distance + 0.5f, 0, 1);
+                if (outer <= 0)
+                    continue;
+
+                float inner = Math.Clamp(t / 2 - line - distance + 0.5f, 0, 1);
+                Vector3 rgb = fill.ToVector3() * inner + border.ToVector3() * (outer - inner);
+                pixels[y * width + x] = new Color(rgb.X, rgb.Y, rgb.Z, outer);
+            }
+        }
+
+        var image = new Texture2D(device, width, height);
+        image.SetData(pixels);
+        return image;
+    }
+
     /// <summary>Draws a plain rectangle, skipping an empty one.</summary>
     /// <param name="sprites">A sprite batch that has begun.</param>
     /// <param name="area">The rectangle.</param>
@@ -383,6 +469,9 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
         foreach (var entry in _rings.Values)
             entry.Image.Dispose();
         _rings.Clear();
+        foreach (var entry in _bands.Values)
+            entry.Image.Dispose();
+        _bands.Clear();
         foreach (Texture2D texture in _corners.Values)
             texture.Dispose();
         _corners.Clear();

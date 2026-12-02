@@ -213,7 +213,7 @@ internal sealed record FloatStyle(
 /// <param name="SlotOutline">The dashed outline of an empty slot.</param>
 /// <param name="PortraitRing">The rings round the portraits.</param>
 /// <param name="LifeBadge">The circle at the bottom of a portrait that shows its life.</param>
-/// <param name="ManaBadge">The rounded box at the top of a portrait that shows its Mana.</param>
+/// <param name="ManaBadge">The curved band at the top of a portrait that shows its Mana.</param>
 /// <param name="PileBadges">The smaller circles beside it for the deck, discards and destroyed cards.</param>
 /// <param name="Corners">How rounded cards and slots are.</param>
 /// <param name="Card">The face of a card.</param>
@@ -412,14 +412,13 @@ internal sealed record BorderStyle(
     int Card, int Attacking, int Hit, int Button);
 
 /// <summary>
-/// The box at the top of a portrait that shows its Mana, centred on the coloured ring's middle line. It looks
-/// like the life badge, but is a rounded box wide enough for the Mana and its well. Sizes are design pixels.
+/// The band at the top of a portrait that shows its Mana: it curves with the coloured ring, centred on the
+/// ring's middle line, with rounded ends. It looks like the life badge. Sizes are design pixels.
 /// </summary>
-/// <param name="Width">The box's width.</param>
-/// <param name="Height">The box's height.</param>
-/// <param name="CornerRadius">How rounded its corners are.</param>
+/// <param name="Width">The band's length along the ring, tip to tip.</param>
+/// <param name="Height">The band's thickness across the ring.</param>
 /// <param name="TextSize">The Mana's size.</param>
-internal sealed record ManaBadge(int Width, int Height, int CornerRadius, int TextSize);
+internal sealed record ManaBadge(int Width, int Height, int TextSize);
 
 /// <summary>
 /// The smaller circles on the coloured ring: the discards in the middle, the deck on the side nearer the life

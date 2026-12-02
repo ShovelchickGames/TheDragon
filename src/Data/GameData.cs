@@ -85,6 +85,7 @@ internal sealed class GameData(string root) : IDisposable
     public CardSet LoadSets()
     {
         Dictionary<string, (CardDefinition Card, string File)> cards = [];
+        Dictionary<string, (CardDefinition Card, string File)> byName = [];
         void Add(string file, IEnumerable<CardDefinition> found)
         {
             foreach (CardDefinition card in found)
@@ -94,15 +95,38 @@ internal sealed class GameData(string root) : IDisposable
                     throw new InvalidDataException(
                         $"{file} repeats the card id \"{card.Id}\" already in {cards[card.Id].File}.");
                 }
+
+                // A card printed in several sets is one card: the same in everything that plays.
+                if (byName.TryGetValue(card.Name, out var known))
+                {
+                    if (card.DifferenceFrom(known.Card) is { } difference)
+                    {
+                        throw new InvalidDataException(
+                            $"{file}: the card \"{card.Name}\" (\"{card.Id}\") is not the same card as \"{known.Card.Id}\" in "
+                            + $"{known.File}: {difference} differs. A card with the same name in more than one set must have "
+                            + "the same cost, stats, type, color, subtype and effects; only art, frame and flavor text may differ.");
+                    }
+                }
+                else
+                {
+                    byName[card.Name] = (card, file);
+                }
             }
         }
 
         string sets = Path.Combine(root, "Set");
+        Dictionary<string, string> codes = [];
         foreach (string path in Directory.Exists(sets)
             ? Directory.GetFiles(sets, "*.json").Order(StringComparer.Ordinal).AsEnumerable() : Array.Empty<string>())
         {
             string file = $"Set/{Path.GetFileName(path)}";
-            Add(file, Load<CardSet>(file).Cards);
+            SetFile set = Load<SetFile>(file).Validate(file);
+            if (!codes.TryAdd(set.Code, file))
+            {
+                throw new InvalidDataException($"{file} has the set code \"{set.Code}\", already used by {codes[set.Code]}.");
+            }
+
+            Add(file, set.Cards);
         }
 
         // A mob's own cards: Mob/<Name>/<Name>.json with a "cards" list.

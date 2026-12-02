@@ -1,7 +1,32 @@
 {
   "name": "Abbazagorath",
+  "colors": ["Red"],
   "title": "",
   "description": "An ancient dragon who lives atop a volcano and threatens the Kingdom of Cravenwest.",
   "biography": "Abbazagorath makes his home at the summit of the volcanic mountain that bears his name. He harbors a hatred of humanity so deep that the people of Cravenwest cannot reason or bargain with him.\n\nThe reason for that hatred remains unknown. His presence is a constant danger to the kingdom, and Sir Rodrick is prepared to face him.",
-  "deck": [ ]
+  "deck": [
+    { "card": "DRGN-Ember_Imp", "copies": 3 },
+    { "card": "DRGN-Spark_Runner", "copies": 2 },
+    { "card": "DRGN-Cinder_Scamp", "copies": 2 },
+    { "card": "DRGN-Torch_Bearer", "copies": 3 },
+    { "card": "DRGN-Forge_Hand", "copies": 2 },
+    { "card": "DRGN-Blaze_Cadet", "copies": 2 },
+    { "card": "DRGN-Fire_Marshal", "copies": 3 },
+    { "card": "DRGN-Scorch_Raider", "copies": 2 },
+    { "card": "DRGN-Brand_Knight", "copies": 2 },
+    { "card": "DRGN-Inferno_Captain", "copies": 2 },
+    { "card": "DRGN-Magma_Brute", "copies": 1 },
+    { "card": "DRGN-Flame_Champion", "copies": 1 },
+    { "card": "DRGN-Lava_Colossus", "copies": 1 },
+    { "card": "DRGN-Flicker_of_Flame", "copies": 2 },
+    { "card": "DRGN-Ember_Bolt", "copies": 2 },
+    { "card": "DRGN-Fireball_Volley", "copies": 2 },
+    { "card": "DRGN-Searing_Blast", "copies": 1 },
+    { "card": "DRGN-Molten_Spear", "copies": 1 },
+    { "card": "DRGN-Spark_Snap", "copies": 1 },
+    { "card": "DRGN-Flash_Fire", "copies": 2 },
+    { "card": "DRGN-Blazing_Dart", "copies": 1 },
+    { "card": "DRGN-Kindle", "copies": 1 },
+    { "card": "DRGN-Dragonfire", "copies": 1 }
+  ]
 }

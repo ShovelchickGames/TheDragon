@@ -35,3 +35,7 @@ A running, human-readable story of how the game gets built: what we decided, wha
 | 027 | 2026-12-02 | [Portraits in the corners](027-corner-portraits.md) | Portraits sit in the window corners, End Turn moves left, and the pile badges grow. |
 | 028 | 2026-12-02 | [The mana badge](028-mana-badge.md) | Mana moves into a badge at the top of each portrait, and names sit below the portraits. |
 | 029 | 2026-12-02 | [A boxed mana counter and bigger portraits](029-bigger-portraits.md) | The mana counter becomes a rounded box and the portraits and counters grow 25%. |
+| 030 | 2026-12-02 | [A curved mana band](030-curved-mana-band.md) | The mana counter becomes a band that curves with the portrait ring. |
+| 031 | 2026-12-02 | [Sets D003 and D004](031-sets-d003-d004.md) | Alpha00 becomes D003, and D004 adds 50 Red cards. |
+| 032 | 2026-12-02 | [Abbazagorath on the board](032-abbazagorath-plays.md) | Abbazagorath becomes the player, with a Red deck from D004. |
+| 033 | 2026-12-02 | [Set names, set codes and card ids](033-set-codes-and-ids.md) | Sets get a name and a four-letter code, and card ids become `CODE-Card_Name`. |

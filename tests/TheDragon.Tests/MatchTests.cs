@@ -300,22 +300,22 @@ public class MatchTests
         Assert.Equal(left == 0, match[Side.Player].Discard.Contains(guard));
     }
 
-    /// <summary>Every set file joins one library, and an id may be used only once.</summary>
+    /// <summary>Every set file joins one library, and a set code may be used only once.</summary>
     [Fact]
-    public void SetsAreCombinedAndRepeatedIdsRejected()
+    public void SetsAreCombinedAndRepeatedCodesRejected()
     {
         string root = Directory.CreateTempSubdirectory().FullName;
         try
         {
             string sets = Directory.CreateDirectory(Path.Combine(root, "Set")).FullName;
-            static string Set(string id) =>
-                $$"""{ "cards": [ { "id": "{{id}}", "name": "N", "cost": 1, "defense": 1 } ] }""";
-            File.WriteAllText(Path.Combine(sets, "One.json"), Set("a"));
-            File.WriteAllText(Path.Combine(sets, "Two.json"), Set("b"));
+            static string Set(string code, string card) =>
+                $$"""{ "name": "S", "code": "{{code}}", "cards": [ { "id": "{{code}}-{{card}}", "name": "{{card}}", "cost": 1, "defense": 1 } ] }""";
+            File.WriteAllText(Path.Combine(sets, "One.json"), Set("AAAA", "Alpha"));
+            File.WriteAllText(Path.Combine(sets, "Two.json"), Set("BBBB", "Beta"));
             using var data = new GameData(root);
 
-            Assert.Equal(["a", "b"], data.LoadSets().Cards.Select(card => card.Id).Order());
-            File.WriteAllText(Path.Combine(sets, "Two.json"), Set("a"));
+            Assert.Equal(["AAAA-Alpha", "BBBB-Beta"], data.LoadSets().Cards.Select(card => card.Id).Order(StringComparer.Ordinal));
+            File.WriteAllText(Path.Combine(sets, "Two.json"), Set("AAAA", "Beta"));
             Assert.Throws<InvalidDataException>(() => data.LoadSets());
         }
         finally
@@ -334,7 +334,7 @@ public class MatchTests
             string sets = Directory.CreateDirectory(Path.Combine(root, "Set")).FullName;
             string mob = Directory.CreateDirectory(Path.Combine(root, "Mob", "Imps")).FullName;
             File.WriteAllText(Path.Combine(sets, "One.json"),
-                """{ "cards": [ { "id": "a", "name": "N", "cost": 1, "defense": 1 } ] }""");
+                """{ "name": "S", "code": "AAAA", "cards": [ { "id": "AAAA-N", "name": "N", "cost": 1, "defense": 1 } ] }""");
             static string Imps(string id) => $$"""
                 { "name": "Imps", "description": "d",
                   "cards": [ { "id": "{{id}}", "name": "I", "cost": 1, "defense": 1, "color": "Purple" } ] }
@@ -342,8 +342,8 @@ public class MatchTests
             File.WriteAllText(Path.Combine(mob, "Imps.json"), Imps("imp"));
             using var data = new GameData(root);
 
-            Assert.Equal(["a", "imp"], data.LoadSets().Cards.Select(card => card.Id).Order());
-            File.WriteAllText(Path.Combine(mob, "Imps.json"), Imps("a"));
+            Assert.Equal(["AAAA-N", "imp"], data.LoadSets().Cards.Select(card => card.Id).Order(StringComparer.Ordinal));
+            File.WriteAllText(Path.Combine(mob, "Imps.json"), Imps("AAAA-N"));
             Assert.Throws<InvalidDataException>(() => data.LoadSets());
         }
         finally
@@ -444,7 +444,7 @@ public class MatchTests
     }
 
     /// <summary>
-    /// The shipped library is Alpha00 (150 cards, 50 each of White, Blue and Green) plus the Rats', Zombies', Bats', Hags', Kobolds', Ogres', Skeletons' and Skeleton Warriors', Blue, Green, Purple, Red and Rainbow Slimes' and Spiders'
+    /// The shipped library is The Rogue (150 cards, 50 each of White, Blue and Green), The Dragon (reprints of those 150 and 50 new Red cards) plus the Rats', Zombies', Bats', Hags', Kobolds', Ogres', Skeletons' and Skeleton Warriors', Blue, Green, Purple, Red and Rainbow Slimes' and Spiders'
     /// own cards, and every deck is made of one color.
     /// </summary>
     [Fact]
@@ -453,18 +453,34 @@ public class MatchTests
         using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
         GameRules rules = data.Load<GameRules>("Rules/Rules.json");
         CardSet library = data.LoadSets();
-        Assert.Equal(290, library.Cards.Length);
-        Assert.Equal(290, library.Cards.Select(card => card.Name).Distinct().Count());
+        Assert.Equal(490, library.Cards.Length);
+        Assert.Equal(490, library.Cards.Select(card => card.Id).Distinct().Count());
         Assert.All(library.Cards, card => card.Validate("library"));
 
         CardFrameSettings frames = data.Load<CardFrameSettings>("Card/Frames.json");
         Assert.All(library.Cards, card => Assert.Contains(card.Color!, frames.Frames.Keys));
 
-        CardSet alpha = new(data.Load<CardSet>("Set/Alpha00.json").Cards);
+        SetFile rogueFile = data.Load<SetFile>("Set/TheRogue.json").Validate("Set/TheRogue.json");
+        SetFile dragonFile = data.Load<SetFile>("Set/TheDragon.json").Validate("Set/TheDragon.json");
+        Assert.Equal(("The Rogue", "RGUE"), (rogueFile.Name, rogueFile.Code));
+        Assert.Equal(("The Dragon", "DRGN"), (dragonFile.Name, dragonFile.Code));
+        CardSet alpha = new(rogueFile.Cards);
+        CardSet reds = new([.. dragonFile.Cards.Where(card => card.Color == "Red")]);
         Assert.Equal(150, alpha.Cards.Length);
-        foreach (string color in new[] { "White", "Blue", "Green" })
+        Assert.Equal(200, dragonFile.Cards.Length);
+        Assert.Equal(50, reds.Cards.Length);
+
+        // The Dragon reprints every card of The Rogue, the same card with another set's id.
+        foreach (CardDefinition card in alpha.Cards)
         {
-            CardDefinition[] mine = [.. alpha.Cards.Where(card => card.Color == color)];
+            CardDefinition reprint = Assert.Single(dragonFile.Cards, other => other.Name == card.Name);
+            Assert.Null(reprint.DifferenceFrom(card));
+            Assert.NotEqual(card.Id, reprint.Id);
+        }
+
+        foreach ((string color, CardSet set) in new[] { ("White", alpha), ("Blue", alpha), ("Green", alpha), ("Red", reds) })
+        {
+            CardDefinition[] mine = [.. set.Cards.Where(card => card.Color == color)];
             Assert.Equal(50, mine.Length);
             Assert.Equal(28, mine.Count(card => card.Type == CardType.Creature));
             Assert.Equal(12, mine.Count(card => card.Type == CardType.Spell));
@@ -475,6 +491,7 @@ public class MatchTests
         [
             ("Actor/SirRoderick/SirRoderick.json", "White"),
             ("Actor/Mordenhalden/Mordenhalden.json", "Blue"),
+            ("Actor/Abbazagorath/Abbazagorath.json", "Red"),
             ("Mob/Rats/Rats.json", "Purple"),
             ("Mob/Zombies/Zombies.json", "Purple"),
             ("Mob/Bats/Bats.json", "Purple"),
@@ -495,6 +512,56 @@ public class MatchTests
             List<CardDefinition> deck = data.LoadDeck(new SideSettings(character, ""), rules);
             Assert.Equal(40, deck.Count);
             Assert.All(deck, card => Assert.Contains(card.Color!, color.Split(" and ")));
+        }
+    }
+
+    /// <summary>
+    /// The same card name in two sets is one card, so it must play the same; ids must follow the set code and
+    /// name, and codes must be four distinct capitals.
+    /// </summary>
+    [Fact]
+    public void ACardInSeveralSetsIsTheSameCard()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "dragon-sets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Set"));
+        static string Card(string code, string name, int attack, string? color = "Red") =>
+            $"{{ \"id\": \"{code}-{name.Replace(' ', '_')}\", \"name\": \"{name}\", \"cost\": 1, \"attack\": {attack}, \"defense\": 1, \"color\": \"{color}\" }}";
+        void Write(string file, string name, string code, params string[] cards) => File.WriteAllText(
+            Path.Combine(root, "Set", file), $"{{ \"name\": \"{name}\", \"code\": \"{code}\", \"cards\": [ {string.Join(", ", cards)} ] }}");
+        try
+        {
+            Write("A.json", "Set A", "AAAA", Card("AAAA", "Flint Urchin", 1));
+            Write("B.json", "Set B", "BBBB", Card("BBBB", "Flint Urchin", 1), Card("BBBB", "Spark Runner", 2));
+            using (var data = new GameData(root))
+            {
+                // A reprint is a second card in the library with its own id.
+                Assert.Equal(["AAAA-Flint_Urchin", "BBBB-Flint_Urchin", "BBBB-Spark_Runner"],
+                    data.LoadSets().Cards.Select(card => card.Id).Order(StringComparer.Ordinal));
+            }
+
+            // The same name with different attack is a different card, which is an error.
+            Write("B.json", "Set B", "BBBB", Card("BBBB", "Flint Urchin", 3));
+            using (var data = new GameData(root))
+            {
+                string message = Assert.Throws<InvalidDataException>(() => data.LoadSets()).Message;
+                Assert.Contains("B.json", message);
+                Assert.Contains("attack", message);
+            }
+
+            // A wrong id, a bad code and a repeated code each name the file.
+            Write("B.json", "Set B", "BBBB", "{ \"id\": \"flint-urchin\", \"name\": \"Flint Urchin\", \"cost\": 1, \"attack\": 1, \"defense\": 1 }");
+            using (var data = new GameData(root))
+                Assert.Contains("BBBB-Flint_Urchin", Assert.Throws<InvalidDataException>(() => data.LoadSets()).Message);
+            Write("B.json", "Set B", "Bb", Card("Bb", "Spark Runner", 2));
+            using (var data = new GameData(root))
+                Assert.Contains("four capital", Assert.Throws<InvalidDataException>(() => data.LoadSets()).Message);
+            Write("B.json", "Set B", "AAAA", Card("AAAA", "Spark Runner", 2));
+            using (var data = new GameData(root))
+                Assert.Contains("already used", Assert.Throws<InvalidDataException>(() => data.LoadSets()).Message);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -681,7 +748,7 @@ public class MatchTests
         using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
         GameRules rules = data.Load<GameRules>("Rules/Rules.json");
         MatchSettings setup = data.Load<MatchSettings>("Match.json");
-        Assert.Equal("Mordenhalden", data.Load<CharacterData>(setup.Player.Character).Name);
+        Assert.Equal("Abbazagorath", data.Load<CharacterData>(setup.Player.Character).Name);
         Assert.Equal(["Rats", "Zombies", "Bats"],
             setup.Opponents.Select(side => data.Load<CharacterData>(side.Character).Name));
 

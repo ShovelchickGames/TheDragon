@@ -546,7 +546,7 @@ internal sealed class GameBoardScene : IScene
         // rings and badges: the left side, and the top for the opponent or the bottom for the player.
         Rectangle view = Visible();
         float centreX = ColumnX();
-        // The mana box reaches above the ring at the top; the life badge and the name reach below it.
+        // The mana band reaches above the ring at the top; the life badge and the name reach below it.
         ManaBadge manaBox = Style.ManaBadge;
         float above = Math.Max(outerRadius, ringRadius + manaBox.Height / 2f);
         float below = Math.Max(outerRadius, ringRadius + badge.Radius) + panel.GapBelowPortrait + line / 2f;
@@ -570,17 +570,14 @@ internal sealed class GameBoardScene : IScene
         _rounded.Outline(_sprites, badgeArea, badge.Radius, badge.BorderWidth, badge.Border);
         _font.DrawMiddle(_sprites, Fill(text.Life, ("value", Math.Max(0, state.Life))), badgeCentre.ToVector2(),
             badge.TextSize, badge.TextColor, 2 * (badge.Radius - badge.BorderWidth) * 0.9f);
-        // The mana box is the life badge's twin at the top of the ring, rounded rather than round.
-        var manaCentre = new Point(frame.Center.X, frame.Center.Y - (int)MathF.Round(ringRadius));
-        var manaArea = new Rectangle(manaCentre.X - manaBox.Width / 2, manaCentre.Y - manaBox.Height / 2,
-            manaBox.Width, manaBox.Height);
-        _rounded.Fill(_sprites, manaArea, manaBox.CornerRadius, badge.Fill);
-        _rounded.Outline(_sprites, manaArea, manaBox.CornerRadius, badge.BorderWidth, badge.Border);
+        // The mana band is the life badge's twin at the top of the ring, curving with it.
+        _rounded.ArcBand(_sprites, frame.Center.ToVector2(), ringRadius, manaBox.Height, manaBox.Width,
+            badge.BorderWidth, badge.Fill, badge.Border);
         string mana = _match.Rules.CastingSpendsMana
             ? Fill(text.Mana, ("value", state.Mana), ("well", state.ManaWell))
             : Fill(text.ManaWell, ("value", state.ManaWell));
-        _font.DrawMiddle(_sprites, mana, manaCentre.ToVector2(), manaBox.TextSize, badge.TextColor,
-            (manaBox.Width - 2 * badge.BorderWidth) * 0.9f);
+        _font.DrawMiddle(_sprites, mana, frame.Center.ToVector2() - new Vector2(0, ringRadius), manaBox.TextSize,
+            badge.TextColor, (manaBox.Width - manaBox.Height) * 0.9f);
 
         // The pile badges sit on the ring's middle line: the discards at the set angle, the deck a step
         // towards the life badge and the destroyed cards a step the other way.
