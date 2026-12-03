@@ -54,3 +54,17 @@ The phase strip now lists csb's eight phases: Start, Draw, Mana, Primary, Combat
 ## Later: End Turn after the phases, and the hand size
 
 The End Turn button moved to just after the strip of phases, centred on the line between the sides. A new rule, `maxHandSize` (7, in `Rules/Rules.json`), adds a real End step to a turn: after combat, a side with more cards than that discards down to it (the player by clicking cards, with `Discard {count}` shown above the hand; the computer gives up the card it would least like to cast) before the turn passes. `Match.HandLimit` is the place a card could later override the limit.
+
+## Later: the hand fills the slots' width at eight cards
+
+A card in hand is now sized so that eight of them, with `handGap` between, are as wide as the five slots (`handFullCount`, 8; 106×148 at the design size, in a slot's proportions), replacing `handCardWidth`, `handCardHeight` and `handMaxWidth`. A hand of fewer cards keeps that size and is centred under the slots; more than eight overlap to fit, for now.
+
+## Later: a fan
+
+The hand is fanned: each card is turned `handFanDegrees` (2.5) more than its neighbour away from the middle and sits lower by `handFanDrop` (2) design pixels times its distance from the middle squared; a card straightens as it rises under the pointer. Cards are turned about their own centres, through their own transform so their text is made at screen size.
+
+Hand cards may overlap a little (`handGap` is -6, which also makes eight cards larger, since eight must still fill the row of slots), and a tilted card is drawn upright at twice its screen size onto a picture of its own, then turned and shrunk onto the board, so its edges and borders are smooth.
+
+The hand sits higher (`handShownFraction` 0.7: seven tenths of a card shows), and a tilted card's picture is now four times its screen size with smaller copies (mipmaps) made from it, so shrinking it back down averages the edge instead of skipping pixels.
+
+Smoothing went further: a tilted card is drawn already turned, at four times its screen size, onto a picture that is halved twice (each final pixel averages sixteen) and put on the screen on whole pixels, which replaced turning a finished picture.

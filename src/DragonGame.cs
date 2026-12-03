@@ -2,6 +2,7 @@
 // 261130_documentation
 
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using TheDragon.Data;
 using TheDragon.Scenes;
@@ -40,6 +41,10 @@ public class DragonGame : Game
             PreferredBackBufferWidth = _settings.StartWindowWidth,
             PreferredBackBufferHeight = _settings.StartWindowHeight,
         };
+        // The board is drawn in pieces: a card that is turned is first drawn onto a picture of its own, which
+        // must not wipe what is already on the screen.
+        _graphics.PreparingDeviceSettings += (_, e) =>
+            e.GraphicsDeviceInformation.PresentationParameters.RenderTargetUsage = RenderTargetUsage.PreserveContents;
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
         Window.Title = _settings.WindowTitle;

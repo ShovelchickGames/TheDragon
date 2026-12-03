@@ -51,6 +51,7 @@ internal sealed class GameBoardScene : IScene
     private (Side Side, int Slot, CardDefinition Card, int Defense)? _struck;
     // The card enlarged by a right click, with its defense, until it is clicked.
     private (CardDefinition Card, int Defense)? _zoom;
+    private RenderTarget2D[]? _handPictures;
     private TimeSpan _wait;
     // How long the stack has waited, and where on screen each instant on it came from.
     private TimeSpan _stackWait;
@@ -256,7 +257,7 @@ internal sealed class GameBoardScene : IScene
             _afloat = 0;
             // A raised card is larger than the dragged one, so the grip is kept in proportion.
             Rectangle held = HandBounds(i, player.Hand.Count);
-            _grab = ((_pointer - held.Location).ToVector2() * Layout.HandCardWidth / held.Width).ToPoint();
+            _grab = ((_pointer - held.Location).ToVector2() * HandCardWidth / held.Width).ToPoint();
         }
     }
 
@@ -448,6 +449,16 @@ internal sealed class GameBoardScene : IScene
             Rectangle card = HandBounds(index, count);
             return new Rectangle(card.X, card.Y, card.Width, Math.Max(card.Height, Visible().Bottom - card.Y));
         }
+    }
+
+    /// <summary>How a card in hand is turned and lowered at rest, so the hand makes a fan.</summary>
+    /// <param name="index">The card's position in the hand.</param>
+    /// <param name="count">The number of cards in the hand.</param>
+    /// <returns>The turn in radians, clockwise, and the drop in design pixels.</returns>
+    private (float Angle, float Drop) Fan(int index, int count)
+    {
+        float step = index - (count - 1) / 2f;
+        return (MathHelper.ToRadians(step * Layout.HandFanDegrees), step * step * Layout.HandFanDrop);
     }
 
     /// <summary>Raises the card under the pointer and lowers the rest.</summary>
@@ -839,7 +850,7 @@ internal sealed class GameBoardScene : IScene
         {
             int slots = _match.Rules.BoardSlots;
             float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
-            float handTop = Visible().Bottom - (int)MathF.Round(Layout.HandCardHeight * Layout.HandShownFraction);
+            float handTop = Visible().Bottom - (int)MathF.Round(HandCardHeight * Layout.HandShownFraction);
             _font.DrawMiddle(_sprites, Fill(_settings.Text.DiscardPrompt, ("count", _match.MustDiscard)),
                 new Vector2(middle, handTop - style.PromptTextSize), style.PromptTextSize, colors.Glow);
         }
@@ -911,10 +922,87 @@ internal sealed class GameBoardScene : IScene
         int count = _match[Side.Player].Hand.Count;
         for (int i = 0; i < count; i++)
         {
-            if (i != _dragged && i != _hovered)
-                DrawHandCard(i, HandBounds(i, count));
+            if (i == _dragged || i == _hovered)
+                continue;
+
+            Rectangle bounds = HandBounds(i, count);
+            // A card straightens as it rises.
+            float up = i < _raise.Count ? MathHelper.SmoothStep(0, 1, _raise[i]) : 0;
+            float angle = Fan(i, count).Angle * (1 - up);
+            if (MathF.Abs(angle) < 1e-4f)
+            {
+                DrawHandCard(i, bounds);
+                continue;
+            }
+
+            DrawTurnedHandCard(i, bounds, angle);
+        }
+    }
+
+    /// <summary>
+    /// Draws a card of the hand turned by an angle, with smooth edges: it is drawn turned at four times its size
+    /// on screen onto a picture of its own, that is halved twice (each pixel of the result averages sixteen), and the
+    /// result is put on the screen on whole pixels.
+    /// </summary>
+    /// <param name="index">The card's position in the hand.</param>
+    /// <param name="bounds">Where the card is, before it is turned, in design pixels.</param>
+    /// <param name="angle">The turn in radians, clockwise, about the card's centre.</param>
+    private void DrawTurnedHandCard(int index, Rectangle bounds, float angle)
+    {
+        const int Oversample = 4;
+        (float scale, Vector2 offset) = Fit();
+        // Room for the card at any angle: a square as wide as its diagonal.
+        int side = (int)MathF.Ceiling(MathF.Sqrt(bounds.Width * bounds.Width + bounds.Height * bounds.Height) * scale) + 4;
+        side += side % 2;
+        if (_handPictures is null || _handPictures[2].Width != side)
+        {
+            if (_handPictures is not null)
+            {
+                foreach (RenderTarget2D old in _handPictures)
+                    old.Dispose();
+            }
+
+            _handPictures =
+            [
+                new RenderTarget2D(_device, side * Oversample, side * Oversample),
+                new RenderTarget2D(_device, side * Oversample / 2, side * Oversample / 2),
+                new RenderTarget2D(_device, side, side),
+            ];
         }
 
+        // Where the card's centre is on the screen, and the picture's top left corner, on whole pixels.
+        Vector2 centre = bounds.Center.ToVector2() * scale + offset;
+        var corner = new Point((int)MathF.Round(centre.X - side / 2f), (int)MathF.Round(centre.Y - side / 2f));
+        Vector2 within = (centre - corner.ToVector2()) * Oversample;
+        float pixels = scale * Oversample;
+
+        _sprites.End();
+        _device.SetRenderTarget(_handPictures[0]);
+        _device.Clear(Color.Transparent);
+        Matrix turned = Matrix.CreateTranslation(-bounds.Center.X, -bounds.Center.Y, 0) * Matrix.CreateRotationZ(angle)
+            * Matrix.CreateScale(pixels, pixels, 1) * Matrix.CreateTranslation(within.X, within.Y, 0);
+        _sprites.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: turned);
+        SetTextTransform(turned);
+        DrawHandCard(index, bounds);
+        _sprites.End();
+
+        // Halve twice, so every pixel of the small picture is the average of a block of the big one.
+        for (int step = 1; step <= 2; step++)
+        {
+            _device.SetRenderTarget(_handPictures[step]);
+            _device.Clear(Color.Transparent);
+            _sprites.Begin(samplerState: SamplerState.LinearClamp);
+            _sprites.Draw(_handPictures[step - 1], Vector2.Zero, null, Color.White, 0, Vector2.Zero, 0.5f,
+                SpriteEffects.None, 0);
+            _sprites.End();
+        }
+
+        _device.SetRenderTarget(null);
+        SetTextTransform(BoardTransform());
+        _sprites.Begin(samplerState: SamplerState.LinearClamp);
+        _sprites.Draw(_handPictures[2], corner.ToVector2(), Color.White);
+        _sprites.End();
+        _sprites.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: BoardTransform());
     }
 
     /// <summary>Draws the card under the pointer last, so it lies over everything else on the board.</summary>
@@ -929,8 +1017,8 @@ internal sealed class GameBoardScene : IScene
         Rectangle design = HandBounds(over, count);
         float up = over < _raise.Count ? MathHelper.SmoothStep(0, 1, _raise[over]) : 0;
         Viewport view = _device.Viewport;
-        int width = (int)MathF.Round(MathHelper.Lerp(Layout.HandCardWidth * scale, Layout.HandHoverWidth, up));
-        int height = (int)MathF.Round(MathHelper.Lerp(Layout.HandCardHeight * scale, Layout.HandHoverHeight, up));
+        int width = (int)MathF.Round(MathHelper.Lerp(HandCardWidth * scale, Layout.HandHoverWidth, up));
+        int height = (int)MathF.Round(MathHelper.Lerp(HandCardHeight * scale, Layout.HandHoverHeight, up));
         float centre = design.Center.X * scale + offset.X;
         int x = (int)Math.Clamp(MathF.Round(centre - width / 2f), 0, Math.Max(0, view.Width - width));
         int bottom = (int)MathF.Round(design.Bottom * scale + offset.Y);
@@ -989,7 +1077,7 @@ internal sealed class GameBoardScene : IScene
             return;
 
         FloatStyle style = Style.Float;
-        var bounds = new Rectangle(_pointer - _grab, new Point(Layout.HandCardWidth, Layout.HandCardHeight));
+        var bounds = new Rectangle(_pointer - _grab, new Point(HandCardWidth, HandCardHeight));
         float lift = MathHelper.SmoothStep(0, 1, _afloat / Math.Max(style.LiftSeconds, 0.001f));
         float cycle = _afloat / Math.Max(style.PeriodSeconds, 0.001f) * MathHelper.TwoPi;
         float bob = MathF.Sin(cycle) * style.BobPixels * lift;
@@ -1437,6 +1525,20 @@ internal sealed class GameBoardScene : IScene
             Layout.SlotWidth, Layout.SlotHeight);
     }
 
+    /// <summary>How wide the row of slots is.</summary>
+    private int SlotsRowWidth()
+    {
+        int slots = _match.Rules.BoardSlots;
+        return slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap;
+    }
+
+    /// <summary>The width of a card in hand: that of <c>handFullCount</c> cards and the gaps between them filling the row of slots.</summary>
+    private int HandCardWidth => (int)MathF.Round(
+        (SlotsRowWidth() - (Layout.HandFullCount - 1) * Layout.HandGap) / (float)Layout.HandFullCount);
+
+    /// <summary>The height of a card in hand, in the proportions of a slot.</summary>
+    private int HandCardHeight => (int)MathF.Round(HandCardWidth * (float)Layout.SlotHeight / Layout.SlotWidth);
+
     /// <summary>The top of the opponent's slots, which are centred on its portrait.</summary>
     private int OpponentSlotsTop() => (int)MathF.Round(PortraitCentreY(Side.Opponent) - Layout.SlotHeight / 2f);
 
@@ -1462,7 +1564,9 @@ internal sealed class GameBoardScene : IScene
     private Rectangle HandBounds(int index, int count)
     {
         Rectangle raised = RaisedBounds(index, count);
-        int resting = Visible().Bottom - (int)MathF.Round(Layout.HandCardHeight * Layout.HandShownFraction);
+        // At rest a card of the fan sits lower the further it is from the middle; a raised card is level.
+        int resting = Visible().Bottom - (int)MathF.Round(HandCardHeight * Layout.HandShownFraction)
+            + (int)MathF.Round(Fan(index, count).Drop);
         float up = index < _raise.Count ? MathHelper.SmoothStep(0, 1, _raise[index]) : 0;
         raised.Y = (int)MathF.Round(MathHelper.Lerp(resting, raised.Y, up));
 
@@ -1482,8 +1586,8 @@ internal sealed class GameBoardScene : IScene
 
     /// <summary>Where a card in the player's hand is once fully raised.</summary>
     private Rectangle RaisedBounds(int index, int count) => RowBounds(index, count,
-        Visible().Bottom - Layout.HandRaisedMargin - Layout.HandCardHeight,
-        Layout.HandCardWidth, Layout.HandCardHeight);
+        Visible().Bottom - Layout.HandRaisedMargin - HandCardHeight,
+        HandCardWidth, HandCardHeight);
 
     /// <summary>From design pixels to the window.</summary>
     private Matrix BoardTransform()
@@ -1504,7 +1608,7 @@ internal sealed class GameBoardScene : IScene
     {
         float step = width + Layout.HandGap;
         if (count > 1)
-            step = Math.Min(step, (Layout.HandMaxWidth - width) / (float)(count - 1));
+            step = Math.Min(step, (SlotsRowWidth() - width) / (float)(count - 1));
         // The hand is centred under the slots, wherever they are.
         int slots = _match.Rules.BoardSlots;
         float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
@@ -1585,6 +1689,12 @@ internal sealed class GameBoardScene : IScene
     /// <inheritdoc/>
     public void Dispose()
     {
+        if (_handPictures is not null)
+        {
+            foreach (RenderTarget2D picture in _handPictures)
+                picture.Dispose();
+        }
+
         _font.Dispose();
         _cardFont.Dispose();
         _manaFont.Dispose();

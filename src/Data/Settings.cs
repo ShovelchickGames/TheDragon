@@ -612,10 +612,10 @@ internal sealed record CardColors(
 /// <param name="ZoomWidth">The width in screen pixels of the enlarged card shown on a right click.</param>
 /// <param name="ZoomHeight">The height in screen pixels of the enlarged card.</param>
 /// <param name="ZoomDimFraction">How much the window behind the enlarged card is darkened, 0 to 1.</param>
-/// <param name="HandCardWidth">The width of a card in hand.</param>
-/// <param name="HandCardHeight">The height of a card in hand.</param>
+/// <param name="HandFanDegrees">How far, in degrees, each card in hand is turned more than its neighbour towards the middle, so the hand fans out; 0 lays the cards flat.</param>
+/// <param name="HandFanDrop">How far a card sits lower, in design pixels, for each step of its distance from the middle of the hand, squared, so the fan curves; the cards at the ends are lowest.</param>
+/// <param name="HandFullCount">The number of cards in hand that together, with the gap between them, are as wide as the row of slots; each card is that size, in a slot's proportions, however many are in hand, and a hand with fewer is centred under the slots.</param>
 /// <param name="HandGap">The space between cards in a hand.</param>
-/// <param name="HandMaxWidth">The width past which cards in a hand overlap.</param>
 /// <param name="OpponentCastX">Where the opponent's spells leave from, across.</param>
 /// <param name="OpponentCastY">Where the opponent's spells leave from, down.</param>
 /// <param name="SidePanelWidth">The width of that column.</param>
@@ -634,10 +634,10 @@ internal sealed record BoardLayout(
     int ZoomWidth,
     int ZoomHeight,
     float ZoomDimFraction,
-    int HandCardWidth,
-    int HandCardHeight,
+    float HandFanDegrees,
+    float HandFanDrop,
+    int HandFullCount,
     int HandGap,
-    int HandMaxWidth,
     int OpponentCastX,
     int OpponentCastY,
     int SidePanelWidth,
