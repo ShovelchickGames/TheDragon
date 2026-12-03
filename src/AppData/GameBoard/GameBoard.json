@@ -50,11 +50,13 @@
     "handFanDrop": 2,
     "handFullCount": 8,
     "handGap": -6,
+    "handVisiblePadding": 4,
     "opponentCastX": 640,
     "opponentCastY": 0,
     "sidePanelWidth": 220,
     "portraitSize": 212,
     "endTurnButton": { "width": 63, "height": 63 },
+    "handSortButton": { "height": 20, "offsetX": 0, "gap": 10, "textSize": 12, "padding": 10, "triangleSize": 10, "order": [ "Name", "Color", "Cost", "Type", "Attack", "Defense", "Rarity" ] },
     "playAgainButton": { "x": 540, "y": 420, "width": 200, "height": 60 }
   },
   "style": {

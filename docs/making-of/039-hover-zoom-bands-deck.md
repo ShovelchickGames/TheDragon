@@ -68,3 +68,13 @@ Hand cards may overlap a little (`handGap` is -6, which also makes eight cards l
 The hand sits higher (`handShownFraction` 0.7: seven tenths of a card shows), and a tilted card's picture is now four times its screen size with smaller copies (mipmaps) made from it, so shrinking it back down averages the edge instead of skipping pixels.
 
 Smoothing went further: a tilted card is drawn already turned, at four times its screen size, onto a picture that is halved twice (each final pixel averages sixteen) and put on the screen on whole pixels, which replaced turning a finished picture.
+
+## Later: a sort button
+
+Two plain controls sit halfway between the player's slots and the top of the hand, from under the third slot (`handSortButton` in the board file): a white arrow, then the current sort's name in white capitals, with no borders. The arrow starts pointing down (descending) and flips to up (ascending) on a click, re-sorting at once. The hand is sorted by Name when a match starts, and each click on the name sorts by the next key in `order` (Name, Color, Cost, Type, Attack, Defense, Rarity), with the other keys, in that order, settling ties, starting over after the last. Rarity is not in the card data yet, so it changes nothing for now.
+
+## Later: the hand overlaps as far as the sort allows
+
+Cards in hand keep their size, and the row never grows past the slots, but they now sit as close as keeps what the hand is sorted by in view: for each card the right-hand end of its name, type line, cost or stats (from the frame file's positions) sets how far the next card may cover it, the largest of those across the hand sets the spacing, and `handVisiblePadding` (4) adds a little more. Name and Type overlap a lot, Cost and the stats little, and Color and Rarity need only a margin. `handGap` is now the most the cards are spread.
+
+A sort that tells no card in hand from another (every card the same colour, or Rarity, which has no data) shows nothing, so the hand keeps its full fan instead of bunching up. Ties in any sort are now put in order by name first, then by the other keys.

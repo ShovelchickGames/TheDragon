@@ -99,6 +99,16 @@ internal sealed class PlayerState
         return true;
     }
 
+    /// <summary>Puts the hand in order; cards that compare equal keep their places.</summary>
+    /// <param name="order">How two cards compare.</param>
+    internal void SortHand(Comparison<CardDefinition> order)
+    {
+        // OrderBy is stable, unlike List.Sort.
+        CardDefinition[] sorted = [.. _hand.OrderBy(card => card, Comparer<CardDefinition>.Create(order))];
+        _hand.Clear();
+        _hand.AddRange(sorted);
+    }
+
     /// <summary>Removes a card from the hand.</summary>
     /// <param name="index">The card's position in the hand.</param>
     /// <returns>The card removed.</returns>

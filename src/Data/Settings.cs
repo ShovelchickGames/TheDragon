@@ -615,12 +615,14 @@ internal sealed record CardColors(
 /// <param name="HandFanDegrees">How far, in degrees, each card in hand is turned more than its neighbour towards the middle, so the hand fans out; 0 lays the cards flat.</param>
 /// <param name="HandFanDrop">How far a card sits lower, in design pixels, for each step of its distance from the middle of the hand, squared, so the fan curves; the cards at the ends are lowest.</param>
 /// <param name="HandFullCount">The number of cards in hand that together, with the gap between them, are as wide as the row of slots; each card is that size, in a slot's proportions, however many are in hand, and a hand with fewer is centred under the slots.</param>
-/// <param name="HandGap">The space between cards in a hand.</param>
+/// <param name="HandGap">The space between cards in a hand when nothing needs to be shown; the most that cards are spread.</param>
+/// <param name="HandVisiblePadding">The extra space kept beyond whatever the hand is sorted by, so it is plainly visible when cards overlap, in design pixels.</param>
 /// <param name="OpponentCastX">Where the opponent's spells leave from, across.</param>
 /// <param name="OpponentCastY">Where the opponent's spells leave from, down.</param>
 /// <param name="SidePanelWidth">The width of that column.</param>
 /// <param name="PortraitSize">The width and height of a portrait.</param>
 /// <param name="EndTurnButton">The End Turn button, in the window's lower right corner.</param>
+/// <param name="HandSortButton">The small round button that sorts the player's hand.</param>
 /// <param name="PlayAgainButton">The Play Again button.</param>
 internal sealed record BoardLayout(
     float OpponentFraction,
@@ -638,12 +640,29 @@ internal sealed record BoardLayout(
     float HandFanDrop,
     int HandFullCount,
     int HandGap,
+    int HandVisiblePadding,
     int OpponentCastX,
     int OpponentCastY,
     int SidePanelWidth,
     int PortraitSize,
     EndTurnButtonBox EndTurnButton,
+    HandSortButtonBox HandSortButton,
     ButtonBox PlayAgainButton);
+
+/// <summary>The two controls that sort the player's hand, centred up and down between the player's slots and the top of the hand: an arrow that picks the direction, and the current sort's name, which sorts again.</summary>
+/// <param name="Height">The height of both controls, and the width of the arrow's space, in design pixels.</param>
+/// <param name="OffsetX">How far the arrow's space starts right of the third player slot's left edge.</param>
+/// <param name="Gap">The space between the arrow and the sort name, in design pixels.</param>
+/// <param name="TextSize">The size of the sort button's text.</param>
+/// <param name="Padding">The space either side of the sort name, which a click must hit.</param>
+/// <param name="TriangleSize">The width of the arrow, in design pixels.</param>
+/// <param name="Order">
+/// The sort keys, in order: <c>Name</c>, <c>Color</c>, <c>Cost</c>, <c>Type</c>, <c>Attack</c>, <c>Defense</c> and
+/// <c>Rarity</c>. Each click of the sort button sorts by the next key first, with Name and then the rest, in this order, settling ties;
+/// the control then shows that key's name, in capitals.
+/// </param>
+internal sealed record HandSortButtonBox(int Height, int OffsetX, int Gap, int TextSize, int Padding,
+    int TriangleSize, string[] Order);
 
 /// <summary>The End Turn button: its size; it sits in the window's lower right corner, a corner margin from the edges.</summary>
 /// <param name="Width">The width.</param>

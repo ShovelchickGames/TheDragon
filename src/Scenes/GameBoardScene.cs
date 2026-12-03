@@ -38,6 +38,11 @@ internal sealed class GameBoardScene : IScene
     // For each card in the player's hand, how far it has risen from half shown (0) to whole (1).
     private readonly List<float> _raise = [];
     private int? _hovered;
+    private int _sortStep;
+    private string _sortLabel = "";
+    private string _sortKey = "";
+    private readonly Dictionary<(CardDefinition Card, string Key, int Width), float> _visible = [];
+    private bool _sortDescending = true;
     // How long the card now being dragged has been in the air.
     private float _afloat;
     private Point _grab;
@@ -103,6 +108,7 @@ internal sealed class GameBoardScene : IScene
         _sleepers.Clear();
         _raise.Clear();
         _hovered = null;
+        ApplySort(0);
         _animation = null;
         _struck = null;
         _zoom = null;
@@ -234,6 +240,19 @@ internal sealed class GameBoardScene : IScene
                 _wait = TimeSpan.Zero;
             }
 
+            return;
+        }
+
+        if (SortBox().Contains(_pointer))
+        {
+            SortHand();
+            return;
+        }
+
+        if (DirectionBox().Contains(_pointer))
+        {
+            _sortDescending = !_sortDescending;
+            ApplySort(_sortStep - 1);
             return;
         }
 
@@ -542,6 +561,7 @@ internal sealed class GameBoardScene : IScene
 
         DrawPhases();
         DrawEndTurn();
+        DrawSortButtons();
         DrawStack();
         DrawDragged();
         _animation?.Draw(_sprites, _pixel);
@@ -1321,11 +1341,7 @@ internal sealed class GameBoardScene : IScene
             Top(cost.X, cost.Y, cost.Size) + new Vector2(0, cost.Size * scale * 0.5f), cost.Size * scale, ink);
 
         FrameLine type = frame.Type;
-        BoardText words = _settings.Text;
-        string kind = card.Type == CardType.Instant ? words.FrameInstant
-            : spell ? words.FrameSorcery
-            : card.Subtype is { } subtype ? $"{words.FrameCreature} - {subtype.ToUpperInvariant()}"
-            : words.FrameCreature;
+        string kind = KindText(card);
         _cardFont.DrawLeft(_sprites, kind, Top(type.X, type.Y, type.Size), type.Size * scale, ink, type.MaxWidth * scale);
 
         if (spell)
@@ -1436,10 +1452,110 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Checks whether a point is on the round End Turn button.</summary>
     /// <param name="point">The point, in design pixels.</param>
     /// <returns>True if the point is inside the circle.</returns>
+    /// <summary>The arrow that flips the sort direction, under the player's third slot.</summary>
+    /// <returns>Where the button is, in design pixels.</returns>
+    private Rectangle DirectionBox()
+    {
+        HandSortButtonBox box = Layout.HandSortButton;
+        Rectangle slot = SlotBounds(Side.Player, 2);
+        // Halfway between the slots' bottom and the top of the hand at rest.
+        int handTop = Visible().Bottom - (int)MathF.Round(HandCardHeight * Layout.HandShownFraction);
+        return new Rectangle(slot.Left + box.OffsetX, (slot.Bottom + handTop - box.Height) / 2, box.Height, box.Height);
+    }
+
+    /// <summary>The button, right of the triangle button, that shows the current sort and sorts again.</summary>
+    /// <returns>Where the button is, in design pixels.</returns>
+    private Rectangle SortBox()
+    {
+        HandSortButtonBox box = Layout.HandSortButton;
+        Rectangle triangle = DirectionBox();
+        // Wide enough for the longest name, so the button does not change size as the sort changes.
+        float widest = box.Order.Max(name => _font.Width(name.ToUpperInvariant(), box.TextSize));
+        return new Rectangle(triangle.Right + box.Gap, triangle.Top, (int)MathF.Ceiling(widest) + 2 * box.Padding,
+            box.Height);
+    }
+
+    /// <summary>Sorts the hand by the next key; each click moves on, and after the last it starts again.</summary>
+    private void SortHand()
+    {
+        if (Layout.HandSortButton.Order.Length == 0)
+            return;
+
+        ApplySort(_sortStep);
+    }
+
+    /// <summary>
+    /// Sorts the hand by one key first, the rest of the keys, in the file's order, settling ties, upwards or
+    /// downwards as the triangle shows.
+    /// </summary>
+    /// <param name="step">Which key to sort by first.</param>
+    private void ApplySort(int step)
+    {
+        string[] keys = Layout.HandSortButton.Order;
+        if (keys.Length == 0)
+            return;
+
+        int first = (step % keys.Length + keys.Length) % keys.Length;
+        _sortKey = keys[first];
+        _sortLabel = keys[first].ToUpperInvariant();
+        _sortStep = (first + 1) % keys.Length;
+        // Cards the key does not tell apart are put in order by name, then by the remaining keys.
+        string[] order = [keys[first], .. keys.Where((key, i) => i != first && key == "Name"),
+            .. keys.Skip(first + 1).Concat(keys.Take(first)).Where(key => key != "Name")];
+        int direction = _sortDescending ? -1 : 1;
+        _match[Side.Player].SortHand((a, b) =>
+        {
+            foreach (string key in order)
+            {
+                int result = CompareBy(key, a, b);
+                if (result != 0)
+                    return result * direction;
+            }
+
+            return 0;
+        });
+        _hovered = null;
+        _raise.Clear();
+    }
+
+    /// <summary>Compares two cards by one sort key. Rarity is not in the card data yet, so it never separates two cards.</summary>
+    private static int CompareBy(string key, CardDefinition a, CardDefinition b) => key switch
+    {
+        "Name" => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+        "Color" => a.Color is null ? (b.Color is null ? 0 : 1)
+            : b.Color is null ? -1 : string.Compare(a.Color, b.Color, StringComparison.OrdinalIgnoreCase),
+        "Cost" => a.Cost.CompareTo(b.Cost),
+        "Type" => a.Type.CompareTo(b.Type),
+        "Attack" => a.Attack.CompareTo(b.Attack),
+        "Defense" => a.Defense.CompareTo(b.Defense),
+        _ => 0
+    };
+
     private bool OverEndTurn(Point point)
     {
         Rectangle box = EndTurnBox();
         return Vector2.Distance(point.ToVector2(), box.Center.ToVector2()) <= box.Width / 2f;
+    }
+
+    /// <summary>Draws the sort direction arrow and the name of the sort.</summary>
+    private void DrawSortButtons()
+    {
+        BoardColors colors = _settings.Colors;
+        HandSortButtonBox box = Layout.HandSortButton;
+        Rectangle space = DirectionBox();
+
+        // An arrow pointing up for ascending, down for descending, as rows of one pixel.
+        int across = box.TriangleSize;
+        int tall = (int)MathF.Round(across * 0.8f);
+        Vector2 middle = space.Center.ToVector2();
+        for (int row = 0; row < tall; row++)
+        {
+            float widthHere = across * (_sortDescending ? tall - row : row + 1) / tall;
+            Fill(new Rectangle((int)MathF.Round(middle.X - widthHere / 2), (int)MathF.Round(middle.Y - tall / 2f) + row,
+                (int)MathF.Round(widthHere), 1), colors.Text);
+        }
+
+        Text(_sortLabel, SortBox().Center.ToVector2(), box.TextSize, colors.Text);
     }
 
     /// <summary>
@@ -1606,7 +1722,8 @@ internal sealed class GameBoardScene : IScene
     /// <returns>The card's area in design pixels.</returns>
     private Rectangle RowBounds(int index, int count, int y, int width, int height)
     {
-        float step = width + Layout.HandGap;
+        // Cards may overlap as far as what the hand is sorted by stays visible, and the row never grows past the slots.
+        float step = Math.Min(width + Layout.HandGap, HandVisibleWidth(width));
         if (count > 1)
             step = Math.Min(step, (SlotsRowWidth() - width) / (float)(count - 1));
         // The hand is centred under the slots, wherever they are.
@@ -1614,6 +1731,66 @@ internal sealed class GameBoardScene : IScene
         float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
         float left = middle - (width + step * (count - 1)) / 2;
         return new Rectangle((int)(left + index * step), y, width, height);
+    }
+
+    /// <summary>
+    /// How much of the left of each card in hand must show for what the hand is sorted by to be seen on every card:
+    /// the furthest right that any card's name, cost, type or stats reach, from its left edge, plus the padding.
+    /// </summary>
+    /// <param name="width">The width of a card in hand, in design pixels.</param>
+    /// <returns>The distance, in design pixels, between one card's left edge and the next's.</returns>
+    private float HandVisibleWidth(int width)
+    {
+        // A sort that tells no card from another shows nothing, so the hand keeps its full fan.
+        IReadOnlyList<CardDefinition> hand = _match[Side.Player].Hand;
+        if (hand.All(card => CompareBy(_sortKey, card, hand[0]) == 0))
+            return width;
+
+        float most = 0;
+        foreach (CardDefinition card in hand)
+        {
+            if (!_visible.TryGetValue((card, _sortKey, width), out float reach))
+                _visible[(card, _sortKey, width)] = reach = VisibleReach(card, width);
+
+            most = Math.Max(most, reach);
+        }
+
+        return Math.Min(width, most + Layout.HandVisiblePadding);
+    }
+
+    /// <summary>The words on a framed card's type line.</summary>
+    /// <param name="card">The card.</param>
+    /// <returns>Its type, and sub-type if it has one.</returns>
+    private string KindText(CardDefinition card)
+    {
+        BoardText words = _settings.Text;
+        return card.Type == CardType.Instant ? words.FrameInstant
+            : card.IsSpell ? words.FrameSorcery
+            : card.Subtype is { } subtype ? $"{words.FrameCreature} - {subtype.ToUpperInvariant()}"
+            : words.FrameCreature;
+    }
+
+    /// <summary>How far right of a card's left edge the part the hand is sorted by reaches.</summary>
+    /// <param name="card">The card.</param>
+    /// <param name="width">The card's width in design pixels.</param>
+    /// <returns>The distance in design pixels.</returns>
+    private float VisibleReach(CardDefinition card, int width)
+    {
+        CardFrameSettings frame = _frames;
+        float scale = width / frame.Width;
+        float units = _sortKey switch
+        {
+            "Name" => frame.Name.X + Math.Min(_cardFont.Width(card.Name, frame.Name.Size),
+                frame.Name.MaxWidth > 0 ? frame.Name.MaxWidth : float.MaxValue),
+            "Cost" => frame.Cost.X + frame.Cost.Size,
+            "Type" => frame.Type.X + Math.Min(_cardFont.Width(KindText(card), frame.Type.Size),
+                frame.Type.MaxWidth > 0 ? frame.Type.MaxWidth : float.MaxValue),
+            "Attack" or "Defense" => frame.Stats.X + _cardFont.Width(
+                Fill(_settings.Text.Stats, ("attack", card.Attack)) + card.Defense, frame.Stats.Size) / 2,
+            // The card's colour and rarity show along its whole edge, or nowhere, so only the margin is needed.
+            _ => frame.Name.X
+        };
+        return units * scale;
     }
 
     /// <summary>

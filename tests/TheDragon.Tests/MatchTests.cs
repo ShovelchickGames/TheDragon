@@ -946,6 +946,25 @@ public class MatchTests
         Assert.Equal(0, match.MustDiscard);
     }
 
+    /// <summary>Sorting the hand puts the cards in order and keeps ties in their places.</summary>
+    [Fact]
+    public void SortingTheHandOrdersItAndKeepsTies()
+    {
+        CardDefinition[] deck = [Weak with { Name = "B", Cost = 1 }, Weak with { Name = "A", Cost = 3 },
+            Weak with { Name = "C", Cost = 1 }];
+        PlayerState side = new(Rules, deck);
+        side.Draw();
+        side.Draw();
+        side.Draw();
+
+        side.SortHand((a, b) => a.Cost.CompareTo(b.Cost));
+
+        Assert.Equal(["C", "B", "A"], side.Hand.Select(card => card.Name));
+        // The deck's last card is drawn first, so C came before B and the cost tie keeps that order.
+        side.SortHand((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+        Assert.Equal(["A", "B", "C"], side.Hand.Select(card => card.Name));
+    }
+
     /// <summary>A hand within the size lets the turn pass at once.</summary>
     [Fact]
     public void AHandWithinTheHandSizePassesTheTurnAtOnce()
