@@ -24,6 +24,7 @@ internal sealed class GameBoardScene : IScene
     private readonly UiFont _manaFont;
     private readonly CardFrameSettings _frames;
     private readonly Dictionary<string, string> _setIcons;
+    private readonly Dictionary<string, string> _cardArt;
 
     private readonly SpriteBatch _sprites;
     private readonly Texture2D _pixel;
@@ -83,6 +84,7 @@ internal sealed class GameBoardScene : IScene
         _manaFont = new UiFont(device, data, _settings.ManaFont);
         _frames = data.Load<CardFrameSettings>(_settings.CardFrames);
         _setIcons = data.LoadSetIcons();
+        _cardArt = data.LoadCardArt();
         _sprites = new SpriteBatch(device);
         _pixel = new Texture2D(device, 1, 1);
         _pixel.SetData([Color.White]);
@@ -1349,6 +1351,21 @@ internal sealed class GameBoardScene : IScene
         if (card.IsSpell)
             FillNotch(art, bounds, tint, place);
 
+        // A full card shows its art in the frame's picture window, cut to fill it.
+        if (!compact && _cardArt.TryGetValue(card.Id, out string? artFile))
+        {
+            FrameWindow window = frame.ArtWindow;
+            float unit = bounds.Width / frame.Width;
+            var area = new Rectangle((int)MathF.Round(bounds.X + window.X * unit), (int)MathF.Round(bounds.Y + window.Y * unit),
+                (int)MathF.Round(window.Width * unit), (int)MathF.Round(window.Height * unit));
+            Texture2D picture = _data.LoadMippedTexture(_device, artFile);
+            float fit = (float)area.Width / area.Height;
+            int cutWidth = Math.Min(picture.Width, (int)MathF.Round(picture.Height * fit));
+            int cutHeight = Math.Min(picture.Height, (int)MathF.Round(picture.Width / fit));
+            var source = new Rectangle((picture.Width - cutWidth) / 2, (picture.Height - cutHeight) / 2, cutWidth, cutHeight);
+            _sprites.Draw(picture, area, source, tint);
+        }
+
         if (selected || ready)
             _rounded.Outline(_sprites, bounds, Style.Corners.Card, Style.Borders.Card,
                 Multiply(selected ? colors.Selected : colors.Ready, brightness));
@@ -1737,25 +1754,27 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Checks whether a point is on the round End Turn button.</summary>
     /// <param name="point">The point, in design pixels.</param>
     /// <returns>True if the point is inside the circle.</returns>
-    /// <summary>The arrow that flips the sort direction: at the bottom of the screen, just left of where the hand starts.</summary>
+    /// <summary>The arrow that flips the sort direction: at the bottom of the screen, left of the sort name.</summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle DirectionBox()
     {
         HandSortButtonBox box = Layout.HandSortButton;
-        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
-        return new Rectangle(right - box.Height, Visible().Bottom - box.BottomMargin - box.Height, box.Height, box.Height);
+        Rectangle name = SortBox();
+        return new Rectangle(name.Left - box.Gap - box.Height, name.Top, box.Height, box.Height);
     }
 
-    /// <summary>The button, left of the arrow, that shows the current sort and sorts again.</summary>
+    /// <summary>
+    /// The button, right of the arrow and ending just left of where the hand starts, that shows the current sort,
+    /// left-justified, and sorts again. It is as wide as the longest name, so the arrow does not move as the name changes.
+    /// </summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle SortBox()
     {
         HandSortButtonBox box = Layout.HandSortButton;
-        // Wide enough for the longest name, so the button does not change size as the sort changes.
         float widest = box.Order.Max(name => _font.Width(name.ToUpperInvariant(), box.TextSize));
         int width = (int)MathF.Ceiling(widest) + 2 * box.Padding;
-        Rectangle arrow = DirectionBox();
-        return new Rectangle(arrow.Left - box.Gap - width, arrow.Top, width, box.Height);
+        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
+        return new Rectangle(right - width, Visible().Bottom - box.BottomMargin - box.Height, width, box.Height);
     }
 
     /// <summary>Sorts the hand by the next key; each click moves on, and after the last it starts again.</summary>
@@ -1838,7 +1857,10 @@ internal sealed class GameBoardScene : IScene
                 (int)MathF.Round(widthHere), 1), colors.Text);
         }
 
-        Text(_sortLabel, SortBox().Center.ToVector2(), box.TextSize, colors.Text);
+        // The name starts at the button's left edge, next to the arrow.
+        Rectangle name = SortBox();
+        Text(_sortLabel, new Vector2(name.Left + box.Padding + _font.Width(_sortLabel, box.TextSize) / 2f, name.Center.Y),
+            box.TextSize, colors.Text);
     }
 
     /// <summary>

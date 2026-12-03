@@ -23,6 +23,7 @@
     "cutoutX": 192, "cutoutTop": 314, "cutoutGap": 6
   },
   "stats": { "x": 215, "y": 332, "size": 17 },
+  "artWindow": { "x": 12, "y": 53, "width": 226, "height": 167 },
   "setIcon": { "x": 219, "y": 226, "size": 16 },
   "compact": {
     "cuts": [ 0, 43, 47, 52, 224, 226, 240, 262, 300, 350 ],

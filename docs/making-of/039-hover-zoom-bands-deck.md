@@ -110,3 +110,7 @@ The sort arrow and the sort name moved from the gap above the hand to a column l
 The cost circle of a card that cannot be played is a little deeper red (`blockedCostColor` #681313, was #7A1616).
 
 The sort controls moved again: the arrow is at the bottom of the screen just left of where the hand starts, and the sort name is to its left, side by side (`bottomMargin`, `offsetX` and `gap` in `handSortButton`).
+
+A full card now shows its art: the PNG named for its id in its set's folder (all 276 AlphaOne cards have one, 510×360) is drawn in the frame's picture window (`artWindow`), cut a little at the sides to fill it. Cards without an image keep the empty window, and the card in hand has no art.
+
+The sort name is now right of the arrow with its text left-justified, in a button as wide as the longest name, ending just left of the hand, so the arrow stays where it is as the name changes.

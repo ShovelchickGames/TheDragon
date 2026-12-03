@@ -200,6 +200,23 @@ internal sealed class GameData(string root) : IDisposable
         return icons;
     }
 
+    /// <summary>Finds the art of every card that has some: an image named for the card's id in its set's folder.</summary>
+    /// <returns>The path inside AppData of each card's art image, by the card's id.</returns>
+    public Dictionary<string, string> LoadCardArt()
+    {
+        Dictionary<string, string> art = [];
+        string sets = Path.Combine(root, "Set");
+        foreach (string folder in Directory.Exists(sets)
+            ? Directory.GetDirectories(sets).Order(StringComparer.Ordinal).AsEnumerable() : Array.Empty<string>())
+        {
+            string setName = Path.GetFileName(folder);
+            foreach (string image in Directory.GetFiles(folder, "*.png"))
+                art.TryAdd(Path.GetFileNameWithoutExtension(image), $"Set/{setName}/{Path.GetFileName(image)}");
+        }
+
+        return art;
+    }
+
     /// <summary>Reads how a side plays when the computer controls it.</summary>
     /// <param name="side">The files the side uses.</param>
     /// <returns>The behaviour in the side's character file.</returns>

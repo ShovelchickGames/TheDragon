@@ -382,6 +382,26 @@ public class MatchTests
         }
     }
 
+    /// <summary>A card's art is the image named for its id in its set's folder.</summary>
+    [Fact]
+    public void CardArtIsFoundInTheSetFolderByCardId()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string sets = Directory.CreateDirectory(Path.Combine(root, "Set")).FullName;
+            WriteSetFile(sets, "One", """{ "name": "S", "code": "AAAA", "cards": [] }""");
+            File.WriteAllBytes(Path.Combine(sets, "One", "AAAA-Alpha.png"), []);
+            using var data = new GameData(root);
+
+            Assert.Equal(new Dictionary<string, string> { ["AAAA-Alpha"] = "Set/One/AAAA-Alpha.png" }, data.LoadCardArt());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>A mob's own cards join the library, and an id repeated in a set and a mob is rejected.</summary>
     [Fact]
     public void MobCardsJoinTheLibraryAndRepeatedIdsAreRejected()

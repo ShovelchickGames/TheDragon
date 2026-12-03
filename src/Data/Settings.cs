@@ -653,11 +653,11 @@ internal sealed record BoardLayout(
     HandSortButtonBox HandSortButton,
     ButtonBox PlayAgainButton);
 
-/// <summary>The two controls that sort the player's hand, at the bottom of the screen, left of where the hand starts: an arrow that picks the direction, and, left of it, the current sort's name, which sorts again.</summary>
+/// <summary>The two controls that sort the player's hand, at the bottom of the screen, ending left of where the hand starts: an arrow that picks the direction and, right of it, the current sort's name, left-justified, which sorts again.</summary>
 /// <param name="Height">The height of both controls, and the width of the arrow's space, in design pixels.</param>
-/// <param name="OffsetX">The space between the arrow and the left edge of the first player slot, which is the hand's left edge.</param>
+/// <param name="OffsetX">The space between the sort name's button and the left edge of the first player slot, which is the hand's left edge.</param>
 /// <param name="BottomMargin">The space between the controls and the bottom of the screen, in design pixels.</param>
-/// <param name="Gap">The space between the sort name and the arrow, in design pixels.</param>
+/// <param name="Gap">The space between the arrow and the sort name's button, in design pixels.</param>
 /// <param name="TextSize">The size of the sort button's text.</param>
 /// <param name="Padding">The space either side of the sort name, which a click must hit.</param>
 /// <param name="TriangleSize">The width of the arrow, in design pixels.</param>
@@ -778,6 +778,7 @@ internal sealed record FrameRules(
 /// <param name="Type">The type line.</param>
 /// <param name="Rules">The rules text.</param>
 /// <param name="Stats">The attack and defense, centred.</param>
+/// <param name="ArtWindow">Where a card's art goes: the frame's picture window. The art fills it, cut at the sides or the top and bottom to fit.</param>
 /// <param name="SetIcon">Where the card's set icon goes, at the right of the type bar.</param>
 /// <param name="Compact">Where the name, rules and numbers go on the simpler card of the hand view.</param>
 internal sealed record CardFrameSettings(
@@ -796,7 +797,15 @@ internal sealed record CardFrameSettings(
     FrameRules Rules,
     FrameLine Stats,
     FrameIcon SetIcon,
+    FrameWindow ArtWindow,
     FrameCompact Compact);
+
+/// <summary>The picture window of a full card's frame, where a card's art goes, in frame units.</summary>
+/// <param name="X">The left edge.</param>
+/// <param name="Y">The top edge.</param>
+/// <param name="Width">The width.</param>
+/// <param name="Height">The height.</param>
+internal sealed record FrameWindow(float X, float Y, float Width, float Height);
 
 /// <summary>Where a set's icon goes on a full card's frame, in frame units.</summary>
 /// <param name="X">The left edge.</param>
