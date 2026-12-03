@@ -227,6 +227,7 @@ internal sealed record FloatStyle(
 /// <param name="EndTurn">The round End Turn button and its light.</param>
 /// <param name="Stack">The instants waiting to resolve.</param>
 /// <param name="Phases">The turn phases shown between the two sides.</param>
+/// <param name="LifeChange">What shows when a side's life changes: the amount beside the life band and the band's flashes.</param>
 internal sealed record BoardStyle(
     PanelStyle Panel,
     BorderStyle Borders,
@@ -244,7 +245,28 @@ internal sealed record BoardStyle(
     FloatStyle Float,
     EndTurnStyle EndTurn,
     StackStyle Stack,
-    TurnPhaseStyle Phases);
+    TurnPhaseStyle Phases,
+    LifeChangeStyle LifeChange);
+
+/// <summary>
+/// What shows when a side's life changes: "-3" or "+3" at the right of its life band, fading in, staying and
+/// fading out, and the band's background flashing once for each point.
+/// </summary>
+/// <param name="FadeInSeconds">How long the amount takes to fade in.</param>
+/// <param name="HoldSeconds">How long it then stays in full.</param>
+/// <param name="FadeOutSeconds">How long it takes to fade out.</param>
+/// <param name="TextSize">The size of the amount.</param>
+/// <param name="Gap">The space between the band and the amount, in design pixels.</param>
+/// <param name="LossColor">The colour of the amount and of the band's flashes when life is lost.</param>
+/// <param name="GainColor">The colour of the amount and of the band's flashes when life is gained.</param>
+/// <param name="FlashSeconds">How long one flash, lit and dark, takes.</param>
+/// <param name="MinFlashSeconds">
+/// The shortest a flash is made, so a big change stays readable: flashes speed up so that all of them fit in
+/// <c>maxFlashSeconds</c>, but no further than this, and a change too big for that shows as many as fit.
+/// </param>
+/// <param name="MaxFlashSeconds">The most time all the flashes of one change may take.</param>
+internal sealed record LifeChangeStyle(float FadeInSeconds, float HoldSeconds, float FadeOutSeconds, int TextSize, int Gap,
+    Color LossColor, Color GainColor, float FlashSeconds, float MinFlashSeconds, float MaxFlashSeconds);
 
 /// <summary>One of the turn's phases as it is shown.</summary>
 /// <param name="Label">The words shown.</param>
@@ -253,10 +275,16 @@ internal sealed record TurnPhaseName(string Label, string? During);
 
 /// <summary>The names of the turn phases, in the middle of the board between the two sides.</summary>
 /// <param name="TextSize">The size of the names.</param>
-/// <param name="Gap">The space between neighbouring names, in design pixels.</param>
+/// <param name="Gap">The space between a name and the separator beside it, in design pixels.</param>
 /// <param name="InactiveOpacityFraction">How strong the names of the phases that are not current are.</param>
 /// <param name="PromptTextSize">The size of the words asking the player to discard, above their hand.</param>
-internal sealed record TurnPhaseStyle(int TextSize, int Gap, float InactiveOpacityFraction, int PromptTextSize);
+/// <param name="BoxPadding">The space between the current phase's name and its outline box, sideways, in design pixels.</param>
+/// <param name="BoxVerticalPadding">The space between the name's cap height and the box above and below it.</param>
+/// <param name="BoxCorner">The radius of the box's corners.</param>
+/// <param name="BoxWidth">The thickness of the box's line.</param>
+/// <param name="BoxSeconds">About how long the box takes to move to the next phase.</param>
+internal sealed record TurnPhaseStyle(int TextSize, int Gap, float InactiveOpacityFraction, int PromptTextSize,
+    int BoxPadding, int BoxVerticalPadding, int BoxCorner, int BoxWidth, float BoxSeconds);
 
 /// <summary>A soft light around a card or slot.</summary>
 /// <param name="Size">How far it spreads, in design pixels.</param>
@@ -653,11 +681,11 @@ internal sealed record BoardLayout(
     HandSortButtonBox HandSortButton,
     ButtonBox PlayAgainButton);
 
-/// <summary>The two controls that sort the player's hand, at the bottom of the screen, ending left of where the hand starts: an arrow that picks the direction and, right of it, the current sort's name, left-justified, which sorts again.</summary>
+/// <summary>The two controls that sort the player's hand, at the bottom of the screen, ending left of where the hand starts: the current sort's name, left-justified, which sorts again, and, right of it, an arrow that picks the direction.</summary>
 /// <param name="Height">The height of both controls, and the width of the arrow's space, in design pixels.</param>
-/// <param name="OffsetX">The space between the sort name's button and the left edge of the first player slot, which is the hand's left edge.</param>
+/// <param name="OffsetX">The space between the arrow and the left edge of the first player slot, which is the hand's left edge.</param>
 /// <param name="BottomMargin">The space between the controls and the bottom of the screen, in design pixels.</param>
-/// <param name="Gap">The space between the arrow and the sort name's button, in design pixels.</param>
+/// <param name="Gap">The space between the sort name's button and the arrow, in design pixels.</param>
 /// <param name="TextSize">The size of the sort button's text.</param>
 /// <param name="Padding">The space either side of the sort name, which a click must hit.</param>
 /// <param name="TriangleSize">The width of the arrow, in design pixels.</param>
@@ -702,6 +730,7 @@ internal sealed record BoardTiming(
 /// <param name="Destroyed">Cards destroyed.</param>
 /// <param name="EndTurn">The End Turn button, its two lines split by a line break.</param>
 /// <param name="Phases">The turn's phases in order, as shown between the two sides.</param>
+/// <param name="PhaseSeparator">What is shown between neighbouring phases.</param>
 /// <param name="DiscardPrompt">What asks the player to discard down to the hand size.</param>
 /// <param name="PlayAgain">The Play Again button.</param>
 /// <param name="NextBattle">The button after a win with another opponent waiting.</param>
@@ -724,6 +753,7 @@ internal sealed record BoardText(
     string Destroyed,
     string EndTurn,
     TurnPhaseName[] Phases,
+    string PhaseSeparator,
     string DiscardPrompt,
     string PlayAgain,
     string NextBattle,

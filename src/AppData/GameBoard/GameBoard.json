@@ -147,7 +147,8 @@
       "shadowSpread": 10,
       "shadowOpacityFraction": 0.6
     },
-    "phases": { "textSize": 14, "gap": 28, "inactiveOpacityFraction": 0.4, "promptTextSize": 20 },
+    "phases": { "textSize": 18, "gap": 12, "inactiveOpacityFraction": 0.4, "promptTextSize": 20, "boxPadding": 9, "boxVerticalPadding": 7, "boxCorner": 5, "boxWidth": 2, "boxSeconds": 0.35 },
+    "lifeChange": { "fadeInSeconds": 0.5, "holdSeconds": 2, "fadeOutSeconds": 0.5, "textSize": 22, "gap": 8, "lossColor": "#E5484D", "gainColor": "#3DAE5C", "flashSeconds": 0.3, "minFlashSeconds": 0.2, "maxFlashSeconds": 3 },
     "result": { "overlayOpacityFraction": 0.75, "titleTextSize": 72, "titleRise": 80, "reasonTextSize": 24 },
     "glow": { "size": 9, "opacityFraction": 0.55, "lineWidth": 1 },
     "sleep": {
@@ -195,6 +196,7 @@
       { "label": "CLEANUP", "during": null },
       { "label": "END", "during": "End" }
     ],
+    "phaseSeparator": ">",
     "discardPrompt": "Discard {count}",
     "playAgain": "Play Again",
     "nextBattle": "Next Battle",

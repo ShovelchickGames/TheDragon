@@ -62,6 +62,9 @@ internal sealed class GameBoardScene : IScene
     // The card enlarged by a right click, with its defense, until it is clicked.
     private (CardDefinition Card, int Defense)? _zoom;
     private RenderTarget2D[]? _handPictures;
+    private (float Left, float Right)? _phaseBox;
+    private readonly Dictionary<Side, int> _lastLife = [];
+    private readonly Dictionary<Side, (int Change, float Start)> _lifeChanges = [];
     private TimeSpan _wait;
     // How long the stack has waited, and where on screen each instant on it came from.
     private TimeSpan _stackWait;
@@ -114,6 +117,9 @@ internal sealed class GameBoardScene : IScene
         _match = new Match(rules, _data.LoadDeck(_setup.Player, rules), _data.LoadDeck(opponent, rules), _random);
         _sleepers.Clear();
         _raise.Clear();
+        _lifeChanges.Clear();
+        foreach (Side side in new[] { Side.Player, Side.Opponent })
+            _lastLife[side] = Math.Max(0, _match[side].Life);
         _hovered = null;
         ApplySort(0);
         _animation = null;
@@ -123,6 +129,7 @@ internal sealed class GameBoardScene : IScene
         _attack = null;
         _spell = null;
         _wait = TimeSpan.Zero;
+        _phaseBox = null;
     }
 
     /// <summary>Where things go on the board.</summary>
@@ -159,8 +166,10 @@ internal sealed class GameBoardScene : IScene
 
         FadeSleepers((float)elapsed.TotalSeconds);
         RaiseHand((float)elapsed.TotalSeconds);
+        MovePhaseBox((float)elapsed.TotalSeconds);
         _afloat = _dragged is null ? 0 : _afloat + (float)elapsed.TotalSeconds;
         _clock += (float)elapsed.TotalSeconds;
+        NoteLifeChanges();
         // Play waits while a spell is on its way, so the board does not move under it.
         if (_animation is { } animation)
         {
@@ -640,7 +649,7 @@ internal sealed class GameBoardScene : IScene
     {
         EndTurnButtonBox box = Layout.EndTurnButton;
         (float left, float total) = PhaseStrip();
-        return new Rectangle((int)MathF.Round(left + total + Style.Phases.Gap), SplitY() - box.Height / 2,
+        return new Rectangle((int)MathF.Round(left + total + 2 * Style.Phases.Gap), SplitY() - box.Height / 2,
             box.Width, box.Height);
     }
 
@@ -763,11 +772,25 @@ internal sealed class GameBoardScene : IScene
         // curving with it, as long as its number plus padding.
         string life = Fill(text.Life, ("value", Math.Max(0, state.Life)));
         float lifeWidth = _manaFont.Width(life, badge.TextSize) + 2 * badge.Padding;
+        LifeChangeStyle change = Style.LifeChange;
+        (int Change, bool Flashing, float Opacity)? shown = LifeChangeNow(side);
+        Color lifeFill = shown is { Flashing: true } flash
+            ? (flash.Change < 0 ? change.LossColor : change.GainColor)
+            : badge.Fill;
         _rounded.ArcBand(_sprites, frame.Center.ToVector2(), pictureRadius, lifeThickness, lifeWidth,
-            badge.CornerRadius, badge.BorderWidth, badge.Fill, badge.Border, BandSide.Bottom);
-        _manaFont.DrawInked(_sprites, life, frame.Center.ToVector2()
-            + new Vector2(0, MidlineAcross(pictureRadius, lifeThickness, badge.BorderWidth, _manaFont.Width(life, badge.TextSize))),
+            badge.CornerRadius, badge.BorderWidth, lifeFill, badge.Border, BandSide.Bottom);
+        float lifeMidline = MidlineAcross(pictureRadius, lifeThickness, badge.BorderWidth, _manaFont.Width(life, badge.TextSize));
+        _manaFont.DrawInked(_sprites, life, frame.Center.ToVector2() + new Vector2(0, lifeMidline),
             badge.TextSize, badge.TextColor);
+        // The amount gained or lost, outside the band at its right.
+        if (shown is { } now)
+        {
+            string amount = now.Change < 0 ? $"-{-now.Change}" : $"+{now.Change}";
+            float amountWidth = _manaFont.Width(amount, change.TextSize);
+            _manaFont.DrawMiddle(_sprites, amount,
+                frame.Center.ToVector2() + new Vector2(lifeWidth / 2 + change.Gap + amountWidth / 2, lifeMidline),
+                change.TextSize, (now.Change < 0 ? change.LossColor : change.GainColor) * now.Opacity);
+        }
         // The mana band is the life badge's twin at the top of the ring, curving with it, as long as its text
         // plus a little padding at each end.
         string mana = _match.Rules.CastingSpendsMana
@@ -856,20 +879,40 @@ internal sealed class GameBoardScene : IScene
     }
 
     /// <summary>
-    /// Draws the turn's phases side by side along the line between the two sides, centred across the slots, with
-    /// the current one lit.
+    /// Draws the turn's phases side by side along the line between the two sides, centred across the slots, with a
+    /// separator between neighbours and the current one lit and inside a box that slides to the next phase.
     /// </summary>
     private void DrawPhases()
     {
         TurnPhaseStyle style = Style.Phases;
         BoardColors colors = _settings.Colors;
         (float left, _) = PhaseStrip();
-        foreach ((string words, TurnPhase? phase) in PhaseNames())
+        string separator = _settings.Text.PhaseSeparator;
+        float separatorWidth = _font.Width(separator, style.TextSize);
+        (string Words, TurnPhase? Phase)[] phases = PhaseNames();
+        for (int i = 0; i < phases.Length; i++)
         {
+            (string words, TurnPhase? phase) = phases[i];
             float width = _font.Width(words, style.TextSize);
             Color color = phase is not null && _match.Phase == phase ? colors.Glow : colors.Text * style.InactiveOpacityFraction;
             _font.DrawMiddle(_sprites, words, new Vector2(left + width / 2, SplitY()), style.TextSize, color);
-            left += width + style.Gap;
+            left += width;
+            if (i < phases.Length - 1)
+            {
+                _font.DrawMiddle(_sprites, separator,
+                    new Vector2(left + style.Gap + separatorWidth / 2, SplitY()), style.TextSize,
+                    colors.Text * style.InactiveOpacityFraction);
+                left += 2 * style.Gap + separatorWidth;
+            }
+        }
+
+        if (_phaseBox is { } box)
+        {
+            float cap = _font.CapHeightFraction * style.TextSize;
+            int height = (int)MathF.Round(cap + 2 * style.BoxVerticalPadding);
+            var area = new Rectangle((int)MathF.Round(box.Left - style.BoxPadding), SplitY() - height / 2,
+                (int)MathF.Round(box.Right - box.Left + 2 * style.BoxPadding), height);
+            _rounded.Outline(_sprites, area, style.BoxCorner, style.BoxWidth, colors.Glow);
         }
 
         // The player asked to discard, above their hand.
@@ -883,6 +926,78 @@ internal sealed class GameBoardScene : IScene
         }
     }
 
+    /// <summary>Starts the amount and the flashes at the life band of a side whose life has changed.</summary>
+    private void NoteLifeChanges()
+    {
+        foreach (Side side in new[] { Side.Player, Side.Opponent })
+        {
+            int life = Math.Max(0, _match[side].Life);
+            if (_lastLife.TryGetValue(side, out int before) && life != before)
+                _lifeChanges[side] = (life - before, _clock);
+            _lastLife[side] = life;
+        }
+    }
+
+    /// <summary>
+    /// Says whether a life band is lit by a flash now, and how strong the amount beside it is.
+    /// </summary>
+    /// <param name="side">The side whose life changed.</param>
+    /// <returns>The change, whether the band is flashing, and the amount's opacity; null if nothing is showing.</returns>
+    private (int Change, bool Flashing, float Opacity)? LifeChangeNow(Side side)
+    {
+        if (!_lifeChanges.TryGetValue(side, out (int Change, float Start) shown))
+            return null;
+
+        LifeChangeStyle style = Style.LifeChange;
+        float age = _clock - shown.Start;
+        float total = style.FadeInSeconds + style.HoldSeconds + style.FadeOutSeconds;
+        if (age >= total)
+        {
+            _lifeChanges.Remove(side);
+            return null;
+        }
+
+        float opacity = age < style.FadeInSeconds ? age / Math.Max(style.FadeInSeconds, 0.001f)
+            : age < style.FadeInSeconds + style.HoldSeconds ? 1f
+            : (total - age) / Math.Max(style.FadeOutSeconds, 0.001f);
+        // One flash for each point, sped up for a big change so that they all fit, down to the shortest allowed.
+        int count = Math.Abs(shown.Change);
+        float each = Math.Clamp(style.MaxFlashSeconds / count, style.MinFlashSeconds, style.FlashSeconds);
+        int flashes = Math.Min(count, (int)MathF.Floor(style.MaxFlashSeconds / each + 0.001f));
+        bool flashing = age < flashes * each && age % each < each / 2;
+        return (shown.Change, flashing, opacity);
+    }
+
+    /// <summary>Moves the box round the current phase's name a step towards where it should be.</summary>
+    /// <param name="seconds">The time since the last step.</param>
+    private void MovePhaseBox(float seconds)
+    {
+        TurnPhaseStyle style = Style.Phases;
+        (string Words, TurnPhase? Phase)[] phases = PhaseNames();
+        int current = Array.FindIndex(phases, phase => phase.Phase is not null && phase.Phase == _match.Phase);
+        if (current < 0)
+            return;
+
+        // Where the current name is: after the names, and the separators, before it.
+        (float start, _) = PhaseStrip();
+        float separator = 2 * style.Gap + _font.Width(_settings.Text.PhaseSeparator, style.TextSize);
+        for (int i = 0; i < current; i++)
+            start += _font.Width(phases[i].Words, style.TextSize) + separator;
+        float end = start + _font.Width(phases[current].Words, style.TextSize);
+
+        if (_phaseBox is not { } box)
+        {
+            _phaseBox = (start, end);
+            return;
+        }
+
+        // Each edge closes on its target, so the box eases in and out and stretches a little as it goes.
+        float step = 1 - MathF.Exp(-4f * seconds / Math.Max(style.BoxSeconds, 0.001f));
+        float left = box.Left + (start - box.Left) * step;
+        float right = box.Right + (end - box.Right) * step;
+        _phaseBox = (MathF.Abs(start - left) < 0.05f ? start : left, MathF.Abs(end - right) < 0.05f ? end : right);
+    }
+
     /// <summary>The phases to show, each with the game's turn state it is lit during, if it has one.</summary>
     private (string Words, TurnPhase? Phase)[] PhaseNames() => [.. _settings.Text.Phases.Select(
         name => (name.Label, StateOf(name)))];
@@ -893,7 +1008,8 @@ internal sealed class GameBoardScene : IScene
     {
         TurnPhaseStyle style = Style.Phases;
         (string Words, TurnPhase? Phase)[] phases = PhaseNames();
-        float total = phases.Sum(phase => _font.Width(phase.Words, style.TextSize)) + style.Gap * (phases.Length - 1);
+        float separator = 2 * style.Gap + _font.Width(_settings.Text.PhaseSeparator, style.TextSize);
+        float total = phases.Sum(phase => _font.Width(phase.Words, style.TextSize)) + separator * (phases.Length - 1);
         int slots = _match.Rules.BoardSlots;
         float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
         return (middle - total / 2, total);
@@ -1754,18 +1870,18 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Checks whether a point is on the round End Turn button.</summary>
     /// <param name="point">The point, in design pixels.</param>
     /// <returns>True if the point is inside the circle.</returns>
-    /// <summary>The arrow that flips the sort direction: at the bottom of the screen, left of the sort name.</summary>
+    /// <summary>The arrow that flips the sort direction: at the bottom of the screen, right of the sort name, ending just left of where the hand starts.</summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle DirectionBox()
     {
         HandSortButtonBox box = Layout.HandSortButton;
-        Rectangle name = SortBox();
-        return new Rectangle(name.Left - box.Gap - box.Height, name.Top, box.Height, box.Height);
+        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
+        return new Rectangle(right - box.Height, Visible().Bottom - box.BottomMargin - box.Height, box.Height, box.Height);
     }
 
     /// <summary>
-    /// The button, right of the arrow and ending just left of where the hand starts, that shows the current sort,
-    /// left-justified, and sorts again. It is as wide as the longest name, so the arrow does not move as the name changes.
+    /// The button, left of the arrow, that shows the current sort, left-justified, and sorts again. It is as wide as
+    /// the longest name, so the arrow does not move as the name changes.
     /// </summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle SortBox()
@@ -1773,8 +1889,8 @@ internal sealed class GameBoardScene : IScene
         HandSortButtonBox box = Layout.HandSortButton;
         float widest = box.Order.Max(name => _font.Width(name.ToUpperInvariant(), box.TextSize));
         int width = (int)MathF.Ceiling(widest) + 2 * box.Padding;
-        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
-        return new Rectangle(right - width, Visible().Bottom - box.BottomMargin - box.Height, width, box.Height);
+        Rectangle arrow = DirectionBox();
+        return new Rectangle(arrow.Left - box.Gap - width, arrow.Top, width, box.Height);
     }
 
     /// <summary>Sorts the hand by the next key; each click moves on, and after the last it starts again.</summary>
