@@ -1723,7 +1723,8 @@ internal sealed class GameBoardScene : IScene
     private Rectangle RowBounds(int index, int count, int y, int width, int height)
     {
         // Cards may overlap as far as what the hand is sorted by stays visible, and the row never grows past the slots.
-        float step = Math.Min(width + Layout.HandGap, HandVisibleWidth(width));
+        float full = width + Layout.HandGap;
+        float step = Math.Clamp(HandVisibleWidth(width), full * Layout.HandMinSpreadFraction, full);
         if (count > 1)
             step = Math.Min(step, (SlotsRowWidth() - width) / (float)(count - 1));
         // The hand is centred under the slots, wherever they are.

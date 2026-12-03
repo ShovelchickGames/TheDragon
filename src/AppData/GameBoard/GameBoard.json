@@ -50,6 +50,7 @@
     "handFanDrop": 2,
     "handFullCount": 8,
     "handGap": -6,
+    "handMinSpreadFraction": 1,
     "handVisiblePadding": 4,
     "opponentCastX": 640,
     "opponentCastY": 0,

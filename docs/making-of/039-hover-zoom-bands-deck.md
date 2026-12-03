@@ -78,3 +78,7 @@ Two plain controls sit halfway between the player's slots and the top of the han
 Cards in hand keep their size, and the row never grows past the slots, but they now sit as close as keeps what the hand is sorted by in view: for each card the right-hand end of its name, type line, cost or stats (from the frame file's positions) sets how far the next card may cover it, the largest of those across the hand sets the spacing, and `handVisiblePadding` (4) adds a little more. Name and Type overlap a lot, Cost and the stats little, and Color and Rarity need only a margin. `handGap` is now the most the cards are spread.
 
 A sort that tells no card in hand from another (every card the same colour, or Rarity, which has no data) shows nothing, so the hand keeps its full fan instead of bunching up. Ties in any sort are now put in order by name first, then by the other keys.
+
+The overlap is capped so the hand always reads as a fan: the spacing never falls below `handMinSpreadFraction` (0.8) of the full spread, which Type had been squeezing far below.
+
+`handMinSpreadFraction` is now 1: a hand of eight or fewer always spans its full spread (eight fill the row of slots) whatever the sort, and only a larger hand tightens, to fit the row. The sort-aware overlap code stays, off, for lowering the value later.

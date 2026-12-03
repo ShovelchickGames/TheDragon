@@ -616,6 +616,7 @@ internal sealed record CardColors(
 /// <param name="HandFanDrop">How far a card sits lower, in design pixels, for each step of its distance from the middle of the hand, squared, so the fan curves; the cards at the ends are lowest.</param>
 /// <param name="HandFullCount">The number of cards in hand that together, with the gap between them, are as wide as the row of slots; each card is that size, in a slot's proportions, however many are in hand, and a hand with fewer is centred under the slots.</param>
 /// <param name="HandGap">The space between cards in a hand when nothing needs to be shown; the most that cards are spread.</param>
+/// <param name="HandMinSpreadFraction">The least a hand is spread, as a fraction of its full spread, however little of each card the sort needs shown, so it always reads as a fan; 1 turns sort-based overlap off.</param>
 /// <param name="HandVisiblePadding">The extra space kept beyond whatever the hand is sorted by, so it is plainly visible when cards overlap, in design pixels.</param>
 /// <param name="OpponentCastX">Where the opponent's spells leave from, across.</param>
 /// <param name="OpponentCastY">Where the opponent's spells leave from, down.</param>
@@ -640,6 +641,7 @@ internal sealed record BoardLayout(
     float HandFanDrop,
     int HandFullCount,
     int HandGap,
+    float HandMinSpreadFraction,
     int HandVisiblePadding,
     int OpponentCastX,
     int OpponentCastY,
