@@ -44,4 +44,6 @@ A running, human-readable story of how the game gets built: what we decided, wha
 | 036 | 2026-12-02 | [Curved counter bands](036-mana-band-hugs-text.md) | Mana, life and the pile counts become curved bands on the ring, sized to their numbers. |
 | 037 | 2026-12-02 | [The Alpha One set](037-alpha-one.md) | A 276-card set after Magic's Alpha, with new names and only color, type, cost and attack/defense. |
 | 038 | 2026-12-02 | [Zombies first, in five colors](038-zombies-first.md) | Zombies become the first opponent and get a five-color ring. |
-| 039 | 2026-12-02 | [Exact-size hover and zoom, same-curve bands, Alpha One deck](039-hover-zoom-bands-deck.md) | Hover and right-click zoom at exact screen sizes, band edges of equal curvature, and Abbazagorath plays Alpha One. |
+| 039 | 2026-12-02 | [Exact-size hover and zoom, same-curve bands, Alpha One deck](039-hover-zoom-bands-deck.md) | Hover and right-click zoom at exact screen sizes, band edges of equal curvature, and Abbazagorath plays Alpha One. It keeps growing through 2026-12-03 with the window, phases, hand, sorting, set folders, icons and art, ChatGPT's fonts and life feedback, step by step. |
+| 040 | 2026-12-03 | [Closing The Dragon](040-closing-the-dragon.md) | The second half of the game's work in one place: phases, hand limit, the fanned and compact hand, sorting, set folders with icons and art, and life feedback. |
+| 041 | 2026-12-03 | [What carries forward](041-what-carries-forward.md) | What The Lich King takes from The Dragon, and what it leaves behind. |
