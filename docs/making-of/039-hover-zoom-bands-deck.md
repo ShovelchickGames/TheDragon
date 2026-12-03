@@ -44,3 +44,7 @@ The player's slots now sit as far under the line between the sides as the oppone
 ## Later: live resizing
 
 While the window's edge is dragged the game now redraws at each new size (`WindowLimits.WatchResize`, an SDL event watch, because the system stops the game's own loop during a drag). The board keeps its shape inside the window as it is drawn, and the window still snaps back to its ratio when the drag ends.
+
+## Later: the player's portrait follows its slots, and turn phases
+
+The player's portrait is now centred on the player's slots (the way the opponent's is), so the player's name moves up from the window's bottom edge. The turn's phases, PLAY and BATTLE, are shown along the line between the two sides, centred across the slots, with the current one lit in the glow colour (`style.phases`, `text.phasePlay`, `text.phaseBattle`).

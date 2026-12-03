@@ -509,6 +509,7 @@ internal sealed class GameBoardScene : IScene
         DrawHand();
         DrawSleepers();
 
+        DrawPhases();
         DrawEndTurn();
         DrawStack();
         DrawDragged();
@@ -644,6 +645,9 @@ internal sealed class GameBoardScene : IScene
         float lifeThickness = _manaFont.CapHeightFraction * badge.TextSize + 2 * badge.VerticalPadding;
         float nameRoom = panel.GapBelowPortrait + _font.CapHeightFraction * panel.NameTextSize;
         Rectangle view = Visible();
+        // The player's portrait lines up with its row of slots, as the opponent's does.
+        if (side == Side.Player)
+            return PlayerSlotsTop() + Layout.SlotHeight / 2f;
         return side == Side.Opponent
             ? view.Top + panel.CornerMargin + panel.NameInset + Math.Max(outerRadius, pictureRadius + manaThickness) + nameRoom
             : view.Bottom - panel.CornerMargin - panel.NameInset - Math.Max(outerRadius, pictureRadius + lifeThickness) - nameRoom;
@@ -778,6 +782,32 @@ internal sealed class GameBoardScene : IScene
             : frame.Center.Y + below + panel.GapBelowPortrait + capHeight / 2f;
         _font.DrawMiddle(_sprites, character.Name, new Vector2(centreX, nameY), panel.NameTextSize, colors.Text,
             Layout.SidePanelWidth);
+    }
+
+    /// <summary>
+    /// Draws the turn's phases side by side along the line between the two sides, centred across the slots, with
+    /// the current one lit.
+    /// </summary>
+    private void DrawPhases()
+    {
+        TurnPhaseStyle style = Style.Phases;
+        BoardColors colors = _settings.Colors;
+        (string Words, TurnPhase Phase)[] phases =
+        [
+            (_settings.Text.PhasePlay, TurnPhase.Play),
+            (_settings.Text.PhaseBattle, TurnPhase.Battle),
+        ];
+        float total = phases.Sum(phase => _font.Width(phase.Words, style.TextSize)) + style.Gap * (phases.Length - 1);
+        int slots = _match.Rules.BoardSlots;
+        float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
+        float left = middle - total / 2;
+        foreach ((string words, TurnPhase phase) in phases)
+        {
+            float width = _font.Width(words, style.TextSize);
+            Color color = _match.Phase == phase ? colors.Glow : colors.Text * style.InactiveOpacityFraction;
+            _font.DrawMiddle(_sprites, words, new Vector2(left + width / 2, SplitY()), style.TextSize, color);
+            left += width + style.Gap;
+        }
     }
 
     /// <summary>Draws one side's row of slots and the cards in them.</summary>
@@ -1350,13 +1380,17 @@ internal sealed class GameBoardScene : IScene
     {
         // The opponent's row is centred on its portrait. The player's row is the same distance under the line
         // dividing the two sides as the opponent's is above it.
-        int opponentTop = (int)MathF.Round(PortraitCentreY(Side.Opponent) - Layout.SlotHeight / 2f);
-        int playerTop = SplitY() + (SplitY() - (opponentTop + Layout.SlotHeight));
         return new Rectangle(
             SlotsLeft() + slot * (Layout.SlotWidth + Layout.SlotGap),
-            side == Side.Player ? playerTop : opponentTop,
+            side == Side.Player ? PlayerSlotsTop() : OpponentSlotsTop(),
             Layout.SlotWidth, Layout.SlotHeight);
     }
+
+    /// <summary>The top of the opponent's slots, which are centred on its portrait.</summary>
+    private int OpponentSlotsTop() => (int)MathF.Round(PortraitCentreY(Side.Opponent) - Layout.SlotHeight / 2f);
+
+    /// <summary>The top of the player's slots: as far under the dividing line as the opponent's are above it.</summary>
+    private int PlayerSlotsTop() => SplitY() + (SplitY() - (OpponentSlotsTop() + Layout.SlotHeight));
 
     /// <summary>
     /// The left edge of the rows of slots: they are centred across the space between the portraits' column and

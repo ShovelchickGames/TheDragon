@@ -143,6 +143,7 @@
       "shadowSpread": 10,
       "shadowOpacityFraction": 0.6
     },
+    "phases": { "textSize": 14, "gap": 28, "inactiveOpacityFraction": 0.4 },
     "result": { "overlayOpacityFraction": 0.75, "titleTextSize": 72, "titleRise": 80, "reasonTextSize": 24 },
     "glow": { "size": 9, "opacityFraction": 0.55, "lineWidth": 1 },
     "sleep": {
@@ -180,6 +181,8 @@
     "discard": "{value}",
     "destroyed": "{value}",
     "endTurn": "END\nTURN",
+    "phasePlay": "PLAY",
+    "phaseBattle": "BATTLE",
     "playAgain": "Play Again",
     "nextBattle": "Next Battle",
     "creatureType": "CREATURE {cost}",

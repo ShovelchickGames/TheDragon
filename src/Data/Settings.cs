@@ -226,6 +226,7 @@ internal sealed record FloatStyle(
 /// <param name="Float">How a dragged card floats.</param>
 /// <param name="EndTurn">The round End Turn button and its light.</param>
 /// <param name="Stack">The instants waiting to resolve.</param>
+/// <param name="Phases">The turn phases shown between the two sides.</param>
 internal sealed record BoardStyle(
     PanelStyle Panel,
     BorderStyle Borders,
@@ -242,7 +243,14 @@ internal sealed record BoardStyle(
     SleepStyle Sleep,
     FloatStyle Float,
     EndTurnStyle EndTurn,
-    StackStyle Stack);
+    StackStyle Stack,
+    TurnPhaseStyle Phases);
+
+/// <summary>The names of the turn phases, in the middle of the board between the two sides.</summary>
+/// <param name="TextSize">The size of the names.</param>
+/// <param name="Gap">The space between neighbouring names, in design pixels.</param>
+/// <param name="InactiveOpacityFraction">How strong the names of the phases that are not current are.</param>
+internal sealed record TurnPhaseStyle(int TextSize, int Gap, float InactiveOpacityFraction);
 
 /// <summary>A soft light around a card or slot.</summary>
 /// <param name="Size">How far it spreads, in design pixels.</param>
@@ -663,6 +671,8 @@ internal sealed record BoardTiming(
 /// <param name="Discard">Cards in a discard pile.</param>
 /// <param name="Destroyed">Cards destroyed.</param>
 /// <param name="EndTurn">The End Turn button, its two lines split by a line break.</param>
+/// <param name="PhasePlay">The name of the phase in which cards are cast.</param>
+/// <param name="PhaseBattle">The name of the phase in which cards attack.</param>
 /// <param name="PlayAgain">The Play Again button.</param>
 /// <param name="NextBattle">The button after a win with another opponent waiting.</param>
 /// <param name="CreatureType">A creature card's type line.</param>
@@ -683,6 +693,8 @@ internal sealed record BoardText(
     string Discard,
     string Destroyed,
     string EndTurn,
+    string PhasePlay,
+    string PhaseBattle,
     string PlayAgain,
     string NextBattle,
     string CreatureType,
