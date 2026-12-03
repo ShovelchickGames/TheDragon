@@ -1,6 +1,7 @@
 {
   "name": "The Dragon",
   "code": "DRGN",
+  "icon": "Icon.png",
   "cards": [
     { "id": "DRGN-Candle_Acolyte", "name": "Candle Acolyte", "cost": 1, "attack": 1, "defense": 1, "color": "White" },
     { "id": "DRGN-Lamp_Squire", "name": "Lamp Squire", "cost": 1, "attack": 1, "defense": 1, "color": "White" },

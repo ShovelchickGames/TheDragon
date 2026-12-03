@@ -23,6 +23,7 @@ internal sealed class GameBoardScene : IScene
     private readonly UiFont _cardFont;
     private readonly UiFont _manaFont;
     private readonly CardFrameSettings _frames;
+    private readonly Dictionary<string, string> _setIcons;
 
     private readonly SpriteBatch _sprites;
     private readonly Texture2D _pixel;
@@ -42,6 +43,8 @@ internal sealed class GameBoardScene : IScene
     private string _sortLabel = "";
     private string _sortKey = "";
     private bool _compactCard;
+    private bool _costBlocked;
+    private readonly Dictionary<(Texture2D, float, float), Color> _frameInk = [];
     private readonly Dictionary<(CardDefinition Card, string Key, int Width), float> _visible = [];
     private bool _sortDescending = true;
     // How long the card now being dragged has been in the air.
@@ -79,6 +82,7 @@ internal sealed class GameBoardScene : IScene
         _cardFont = new UiFont(device, data, _settings.CardFont);
         _manaFont = new UiFont(device, data, _settings.ManaFont);
         _frames = data.Load<CardFrameSettings>(_settings.CardFrames);
+        _setIcons = data.LoadSetIcons();
         _sprites = new SpriteBatch(device);
         _pixel = new Texture2D(device, 1, 1);
         _pixel.SetData([Color.White]);
@@ -1085,9 +1089,11 @@ internal sealed class GameBoardScene : IScene
             Glow(bounds, Style.Corners.Card, glow);
         }
 
-        Color tint = playable ? Color.White : new Color(191, 191, 191);
+        // A card in hand is never dimmed, whether or not it can be cast; only its glow says so.
+        Color tint = Color.White;
         // The simpler card is for a card at rest; one raised or dragged shows everything.
         _compactCard = Layout.CompactHand && !dragged && _hovered != index && !(index < _raise.Count && _raise[index] > 0);
+        _costBlocked = !playable;
         try
         {
             DrawCard(bounds, card, card.Defense, colors.Face, selected: dragged && playable, tint: tint);
@@ -1095,6 +1101,7 @@ internal sealed class GameBoardScene : IScene
         finally
         {
             _compactCard = false;
+            _costBlocked = false;
         }
     }
 
@@ -1329,7 +1336,19 @@ internal sealed class GameBoardScene : IScene
 
         Color stateTint = face == colors.Dimmed ? frame.DimmedTint : face == colors.Spent ? frame.SpentTint : Color.White;
         Color tint = Multiply(stateTint, brightness);
-        _sprites.Draw(_data.LoadMippedTexture(_device, image), bounds, tint);
+        bool compact = _compactCard;
+        Texture2D art = _data.LoadMippedTexture(_device, image);
+        // The simpler card has no picture window: its bands of the frame are put together again, shorter.
+        Func<float, float> place = y => y;
+        if (compact)
+            place = DrawCompactFrame(art, bounds, tint, !card.IsSpell, Color.White);
+        else
+            _sprites.Draw(art, bounds, tint);
+
+        // A card with no attack and defense has no notch for them: it is filled in with the rules box's colour.
+        if (card.IsSpell)
+            FillNotch(art, bounds, tint, place);
+
         if (selected || ready)
             _rounded.Outline(_sprites, bounds, Style.Corners.Card, Style.Borders.Card,
                 Multiply(selected ? colors.Selected : colors.Ready, brightness));
@@ -1342,19 +1361,68 @@ internal sealed class GameBoardScene : IScene
         Vector2 Top(float x, float baseline, float size) =>
             new(bounds.X + x * scale, bounds.Y + (baseline - size * _cardFont.BaselineFraction) * scale);
 
-        bool compact = _compactCard;
         FrameLine name = compact ? frame.Compact.Name : frame.Name;
-        _cardFont.DrawLeft(_sprites, card.Name, Top(name.X, name.Y, name.Size), name.Size * scale, ink,
-            name.MaxWidth * scale);
+        if (compact)
+        {
+            // Two lines of room, always, so every card in hand looks alike; a short name leaves the second empty.
+            List<string> rows = SplitName(card.Name, frame.Compact.NameFirstLineCharacters);
+            // Every line is the size the longest needs to fit, so the lines of one name match.
+            float fit = rows.Min(row => Math.Min(1f,
+                name.MaxWidth * scale / Math.Max(1f, _cardFont.Width(row, name.Size * scale))));
+            for (int row = 0; row < rows.Count; row++)
+            {
+                _cardFont.DrawLeft(_sprites, rows[row],
+                    Top(name.X, name.Y + row * frame.Compact.NameLineHeight, name.Size), name.Size * scale * fit, ink);
+            }
+        }
+        else
+        {
+            _cardFont.DrawLeft(_sprites, card.Name, Top(name.X, name.Y, name.Size), name.Size * scale, ink,
+                name.MaxWidth * scale);
+        }
 
         FrameLine cost = frame.Cost;
-        _cardFont.DrawCentred(_sprites, $"{card.Cost}",
-            Top(cost.X, cost.Y, cost.Size) + new Vector2(0, cost.Size * scale * 0.5f), cost.Size * scale, ink);
+        if (compact)
+        {
+            DrawCompactCostCircle(art, bounds, tint, ink);
+            Vector2 middle = CompactCostMiddle(bounds);
+            _cardFont.DrawMiddle(_sprites, $"{card.Cost}", middle, frame.Compact.CostSize * scale, ink);
+        }
+        else
+        {
+            if (_costBlocked)
+            {
+                // A dark red circle on the frame's own, just inside its ring.
+                float radius = cost.Size * 0.78f * scale;
+                Vector2 at = new(bounds.X + cost.X * scale, bounds.Y + (cost.Y - cost.Size * 0.33f) * scale);
+                var disc = new Rectangle((int)MathF.Round(at.X - radius), (int)MathF.Round(at.Y - radius),
+                    (int)MathF.Round(2 * radius), (int)MathF.Round(2 * radius));
+                _rounded.Fill(_sprites, disc, disc.Width / 2, Multiply(frame.BlockedCostColor, tint));
+            }
 
-        FrameLine type = frame.Type;
+            _cardFont.DrawCentred(_sprites, $"{card.Cost}",
+                Top(cost.X, cost.Y, cost.Size) + new Vector2(0, cost.Size * scale * 0.5f), cost.Size * scale, ink);
+        }
+
+        // A full card shows its set's icon at the right of the type bar; the card in hand has no room for it.
+        if (!compact && _setIcons.TryGetValue(card.Id.Split('-')[0], out string? iconFile))
+        {
+            FrameIcon icon = frame.SetIcon;
+            var area = new Rectangle((int)MathF.Round(bounds.X + icon.X * scale), (int)MathF.Round(bounds.Y + icon.Y * scale),
+                (int)MathF.Round(icon.Size * scale), (int)MathF.Round(icon.Size * scale));
+            _sprites.Draw(_data.LoadMippedTexture(_device, iconFile), area, tint);
+        }
+
+        FrameLine type = compact ? frame.Compact.Type : frame.Type;
         string kind = KindText(card);
-        if (!compact)
-            _cardFont.DrawLeft(_sprites, kind, Top(type.X, type.Y, type.Size), type.Size * scale, ink, type.MaxWidth * scale);
+        if (compact)
+            kind = Ellipsize(kind, type.Size, type.MaxWidth);
+        // In the hand view the type is centred between the lines above and below it.
+        float typeBaseline = compact
+            ? (place(frame.Compact.TypeBarTop) + place(frame.Compact.TypeBarBottom) + _cardFont.CapHeightFraction * type.Size) / 2
+            : type.Y;
+        _cardFont.DrawLeft(_sprites, kind, Top(type.X, typeBaseline, type.Size), type.Size * scale, ink,
+            compact ? float.MaxValue : type.MaxWidth * scale);
 
         if (spell)
         {
@@ -1362,7 +1430,10 @@ internal sealed class GameBoardScene : IScene
             string summary = SpellSummary(card);
             FrameRules rules = compact ? frame.Compact.Rules : frame.Rules;
             int row = 0;
-            foreach (string line in WrapRules(summary, rules))
+            List<string> lines = WrapRules(summary, rules);
+            if (compact)
+                lines = LimitRules(lines, rules, frame.Compact.RulesLines);
+            foreach (string line in lines)
             {
                 _cardFont.DrawLeft(_sprites, line,
                     Top(rules.X, rules.Y + row * rules.LineHeight, rules.Size), rules.Size * scale, ink);
@@ -1382,6 +1453,208 @@ internal sealed class GameBoardScene : IScene
             _cardFont.DrawLeft(_sprites, $"{defense}", start + new Vector2(_cardFont.Width(attack, size), 0), size,
                 Multiply(number, tint));
         }
+    }
+
+    /// <summary>
+    /// Draws a frame without its picture window, in the bands the frames file cuts it into, and says where the
+    /// parts of the full frame that remain now are.
+    /// </summary>
+    /// <param name="art">The frame image.</param>
+    /// <param name="bounds">Where the card goes.</param>
+    /// <param name="tint">The tint for the whole card.</param>
+    /// <returns>A function from a height on the full frame, in frame units, to the same place on this card.</returns>
+    private Func<float, float> DrawCompactFrame(Texture2D art, Rectangle bounds, Color tint, bool cutout, Color ink)
+    {
+        CardFrameSettings frame = _frames;
+        FrameCompact compact = frame.Compact;
+        float[] cuts = compact.Cuts;
+        // How tall each band is on the new card: bands 1, 5 and 7 stretch, band 3 goes, the others stay as they are.
+        float[] length = new float[cuts.Length - 1];
+        for (int i = 0; i < length.Length; i++)
+            length[i] = i == 3 ? 0 : cuts[i + 1] - cuts[i];
+
+        length[1] += (compact.NameLines - 1) * compact.NameLineHeight;
+        length[5] += compact.TypeExtra;
+        length[7] += compact.RulesExtra;
+        float[] start = new float[length.Length];
+        for (int i = 1; i < length.Length; i++)
+            start[i] = start[i - 1] + length[i - 1];
+
+        float scale = bounds.Width / frame.Width;
+        float pixels = art.Height / frame.Height;
+        int Row(float units) => bounds.Y + (int)MathF.Round(units * scale);
+        for (int i = 0; i < length.Length; i++)
+        {
+            if (i == 3)
+                continue;
+
+            int top = Row(start[i]);
+            var from = new Rectangle(0, (int)MathF.Round(cuts[i] * pixels), art.Width,
+                (int)MathF.Round((cuts[i + 1] - cuts[i]) * pixels));
+            _sprites.Draw(art, new Rectangle(bounds.X, top, bounds.Width, Row(start[i] + length[i]) - top), from, tint);
+        }
+
+        // A height moves with the top of the band it is in.
+        Func<float, float> place = y =>
+        {
+            for (int i = 0; i < length.Length; i++)
+            {
+                if (i != 3 && y >= cuts[i] && y < cuts[i + 1])
+                    return start[i] + (y - cuts[i]) + 0;
+            }
+
+            return y;
+        };
+
+        return place;
+    }
+
+    /// <summary>Fills in the notch for attack and defense in the corner of the frame's rules box.</summary>
+    /// <param name="art">The frame image.</param>
+    /// <param name="bounds">Where the card goes.</param>
+    /// <param name="tint">The tint for the whole card.</param>
+    /// <param name="place">Where a height on the full frame is on this card.</param>
+    private void FillNotch(Texture2D art, Rectangle bounds, Color tint, Func<float, float> place)
+    {
+        float scale = bounds.Width / _frames.Width;
+        Color box = Multiply(SampleFrame(art, 100, 290), tint);
+        int left = bounds.X + (int)MathF.Round(180 * scale);
+        int top = bounds.Y + (int)MathF.Round(place(300) * scale);
+        var area = new Rectangle(left, top, bounds.X + (int)MathF.Round(238 * scale) - left,
+            bounds.Y + (int)MathF.Round(place(338) * scale) - top);
+        _rounded.Fill(_sprites, area, (int)MathF.Round(6 * scale), box);
+    }
+
+    /// <summary>Reads one pixel of a frame image.</summary>
+    /// <param name="art">The frame image.</param>
+    /// <param name="x">Across, in frame units.</param>
+    /// <param name="y">Down, in frame units.</param>
+    /// <returns>Its colour.</returns>
+    private Color SampleFrame(Texture2D art, float x, float y)
+    {
+        if (_frameInk.TryGetValue((art, x, y), out Color known))
+            return known;
+
+        var pixel = new Color[1];
+        float pixels = art.Width / _frames.Width;
+        art.GetData(0, new Rectangle((int)(x * pixels), (int)(y * pixels), 1, 1), pixel, 0, 1);
+        return _frameInk[(art, x, y)] = pixel[0];
+    }
+
+    /// <summary>The middle of the larger cost circle: the card's margin in from its top and right edges.</summary>
+    /// <param name="bounds">Where the card goes.</param>
+    /// <returns>The point, in design pixels.</returns>
+    private Vector2 CompactCostMiddle(Rectangle bounds)
+    {
+        FrameCompact compact = _frames.Compact;
+        float radius = compact.CostRadius * bounds.Width / _frames.Width;
+        return new Vector2(bounds.Right - compact.CostMargin - radius, bounds.Y + compact.CostMargin + radius);
+    }
+
+    /// <summary>
+    /// Covers the frame's own cost circle with plain frame colour and draws a larger one, for the hand view.
+    /// </summary>
+    /// <param name="art">The frame image.</param>
+    /// <param name="bounds">Where the card goes.</param>
+    /// <param name="tint">The tint for the whole card.</param>
+    /// <param name="ink">The colour of the ring.</param>
+    private void DrawCompactCostCircle(Texture2D art, Rectangle bounds, Color tint, Color ink)
+    {
+        CardFrameSettings frame = _frames;
+        FrameCompact compact = frame.Compact;
+        float scale = bounds.Width / frame.Width;
+        // The header's plain colour, just left of the circle.
+        Color plain = SampleFrame(art, frame.Cost.X - 30, frame.Cost.Y);
+
+        float radius = frame.Cost.Size + 2;
+        int left = bounds.X + (int)MathF.Floor((frame.Cost.X - radius) * scale);
+        int top = bounds.Y + (int)MathF.Floor((frame.Cost.Y - radius) * scale);
+        var old = new Rectangle(left, top, bounds.X + (int)MathF.Ceiling((frame.Cost.X + radius) * scale) - left,
+            bounds.Y + (int)MathF.Ceiling((frame.Cost.Y + radius) * scale) - top);
+        Fill(old, Multiply(plain, tint));
+
+        float r = compact.CostRadius * scale;
+        Vector2 middle = CompactCostMiddle(bounds);
+        var ring = new Rectangle((int)MathF.Round(middle.X - r), (int)MathF.Round(middle.Y - r),
+            (int)MathF.Round(2 * r), (int)MathF.Round(2 * r));
+        if (_costBlocked)
+            _rounded.Fill(_sprites, ring, ring.Width / 2, Multiply(frame.BlockedCostColor, tint));
+
+        _rounded.Outline(_sprites, ring, ring.Width / 2, Math.Max(1, (int)MathF.Round(2 * scale)), ink);
+    }
+
+    /// <summary>
+    /// Splits a card's name for the hand: as many whole words as fit in the first line's character limit (a first word
+    /// longer than that still goes on it alone), and the rest on the second line.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="limit">The most characters, spaces included, on the first line.</param>
+    /// <returns>One or two lines.</returns>
+    private static List<string> SplitName(string name, int limit)
+    {
+        string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string first = words.Length > 0 ? words[0] : "";
+        int taken = Math.Min(words.Length, 1);
+        while (taken < words.Length && first.Length + 1 + words[taken].Length <= limit)
+            first += " " + words[taken++];
+
+        List<string> lines = [first];
+        if (taken < words.Length)
+            lines.Add(string.Join(' ', words.Skip(taken)));
+
+        return lines;
+    }
+
+    /// <summary>Cuts a line of text short with "..." if it is wider than the room.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="size">The text size, in frame units.</param>
+    /// <param name="room">The room, in frame units.</param>
+    /// <returns>The text, or its start and "...".</returns>
+    private string Ellipsize(string text, float size, float room)
+    {
+        if (_cardFont.Width(text, size) <= room)
+            return text;
+
+        while (text.Length > 0 && _cardFont.Width(text + "...", size) > room)
+            text = text[..^1];
+
+        return text.TrimEnd() + "...";
+    }
+
+    /// <summary>
+    /// Keeps the first lines of rules text that fit, and ends the last with "..." if anything is left out or a line
+    /// is too long for its room.
+    /// </summary>
+    /// <param name="lines">The wrapped lines.</param>
+    /// <param name="rules">Where the text goes, which says how much room each line has.</param>
+    /// <param name="most">The most lines to keep.</param>
+    /// <returns>The lines to draw.</returns>
+    private List<string> LimitRules(List<string> lines, FrameRules rules, int most)
+    {
+        List<string> kept = lines.Take(most).ToList();
+        for (int i = 0; i < kept.Count; i++)
+        {
+            float baseline = rules.Y + i * rules.LineHeight;
+            float room = baseline + rules.LineHeight * 0.3f > rules.CutoutTop
+                ? rules.CutoutX - rules.CutoutGap - rules.X
+                : rules.MaxWidth;
+            bool last = i == kept.Count - 1;
+            bool cut = last && lines.Count > most;
+            string line = kept[i];
+            if (!cut && _cardFont.Width(line, rules.Size) <= room)
+                continue;
+
+            if (cut || _cardFont.Width(line, rules.Size) > room)
+            {
+                string text = line;
+                while (text.Length > 0 && _cardFont.Width(text + "...", rules.Size) > room)
+                    text = text[..^1];
+
+                kept[i] = text.TrimEnd() + "...";
+            }
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -1464,27 +1737,30 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Checks whether a point is on the round End Turn button.</summary>
     /// <param name="point">The point, in design pixels.</param>
     /// <returns>True if the point is inside the circle.</returns>
-    /// <summary>The arrow that flips the sort direction, under the player's third slot.</summary>
+    /// <summary>
+    /// The arrow that flips the sort direction: in the column left of the hand, over the sort name, with the middle
+    /// of the pair halfway up the hand's visible part.
+    /// </summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle DirectionBox()
     {
         HandSortButtonBox box = Layout.HandSortButton;
-        Rectangle slot = SlotBounds(Side.Player, 2);
-        // Halfway between the slots' bottom and the top of the hand at rest.
-        int handTop = Visible().Bottom - (int)MathF.Round(HandCardHeight * Layout.HandShownFraction);
-        return new Rectangle(slot.Left + box.OffsetX, (slot.Bottom + handTop - box.Height) / 2, box.Height, box.Height);
+        Rectangle name = SortBox();
+        return new Rectangle(name.Center.X - box.Height / 2, name.Top - box.Gap - box.Height, box.Height, box.Height);
     }
 
-    /// <summary>The button, right of the triangle button, that shows the current sort and sorts again.</summary>
+    /// <summary>The button, under the arrow, left of the hand, that shows the current sort and sorts again.</summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle SortBox()
     {
         HandSortButtonBox box = Layout.HandSortButton;
-        Rectangle triangle = DirectionBox();
         // Wide enough for the longest name, so the button does not change size as the sort changes.
         float widest = box.Order.Max(name => _font.Width(name.ToUpperInvariant(), box.TextSize));
-        return new Rectangle(triangle.Right + box.Gap, triangle.Top, (int)MathF.Ceiling(widest) + 2 * box.Padding,
-            box.Height);
+        int width = (int)MathF.Ceiling(widest) + 2 * box.Padding;
+        int handTop = Visible().Bottom - (int)MathF.Round(HandCardHeight * Layout.HandShownFraction);
+        int middle = (handTop + Visible().Bottom) / 2;
+        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
+        return new Rectangle(right - width, middle + box.Gap / 2, width, box.Height);
     }
 
     /// <summary>Sorts the hand by the next key; each click moves on, and after the last it starts again.</summary>

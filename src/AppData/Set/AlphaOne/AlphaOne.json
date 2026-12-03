@@ -1,6 +1,7 @@
 {
   "name": "Alpha One",
   "code": "ALP1",
+  "icon": "Icon.png",
   "cards": [
     {"id": "ALP1-Bless_the_Pennant", "name": "Bless the Pennant", "cost": 1, "type": "Spell", "defenseBonus": 2, "color": "White"},
     {"id": "ALP1-Soothe_the_Lantern", "name": "Soothe the Lantern", "cost": 4, "type": "Spell", "heal": 8, "color": "White"},

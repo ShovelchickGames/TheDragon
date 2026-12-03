@@ -83,6 +83,28 @@ The overlap is capped so the hand always reads as a fan: the spacing never falls
 
 `handMinSpreadFraction` is now 1: a hand of eight or fewer always spans its full spread (eight fill the row of slots) whatever the sort, and only a larger hand tightens, to fit the row. The sort-aware overlap code stays, off, for lowering the value later.
 
-## Later: a simpler card for the hand (a trial)
+## Later: a normal card without its picture, for the hand
 
-`compactHand` in the board file (off by default) shows cards in hand, while at rest, in a simpler form: name and cost as before, the rules text in the card's empty picture window at twice the size, the attack and defense moved up into the visible part of the hand and enlarged, and no type line. Where the words go is the `compact` block of `Card/Frames.json`. A raised or dragged card, and the right-click zoom, still show the whole card. Only coloured (framed) cards change. A line for keywords would go in the window's lower left, once there are keywords.
+`compactHand` in the board file (on; false brings back the whole card in hand) shows cards in hand, while at rest, as a normal card without its picture window: the frame image is cut into bands (`compact.cuts` in `Card/Frames.json`), the picture band is left out and the others put together, so the type bar, the rules box and the attack and defense move up into the part of the hand that shows. The name has a fixed two lines of room (the second stays empty for a short name, so all cards look alike). A raised or dragged card, and the right-click zoom, still show the whole card. Only coloured (framed) cards change.
+
+The hand card was then made to match a normal card more closely: its name, cost and type are twice their size (the cost's circle is redrawn larger over the frame's own, in the header's plain colour), and the rules box keeps its notch, with the numbers in it, as on a normal card. With the picture gone the card is only about two thirds as tall, so it is drawn at the top of its usual space, and `handShownFraction` went from 0.7 to 0.74 so more of it shows at the ends of the fan.
+
+The hand card's cost digit is centred in its (larger) circle, and its rules text and attack/defense are twice their normal size too; rules text that runs past three lines, or a line too long for its room, ends in "...".
+
+Hand card touches: both lines of a two-line name are the smaller of the two fitted sizes; the cost circle sits `costMargin` (5) design pixels in from the card's top and right edges; the line that closed the picture window is gone, so only one line sits under the name; and cards in hand are no longer dimmed when they cannot be cast (the glow still marks the ones that can).
+
+Hand card, again: the cost digit is placed by its own height and width, so it is centred for any number of digits; the set symbol is covered with the type bar's colour; only a card with attack and defense keeps the notch (the rest have it filled in with the rules box's colour); the type is doubled again (44, cut short with "..." if too long) in a taller bar (`typeExtra`); and the rules text is larger (30, about 12 pixels on screen at 1200×700 against about 4 before) in a taller box (`rulesExtra`), so the card is a little taller and `handShownFraction` is 0.78.
+
+Hand card values now stand alone: the name, cost, type, rules and numbers each have their own size and place on the hand card in the `compact` block (rules and numbers by baseline on the hand card itself, no longer a place on the normal frame moved up). The name's first line takes as many whole words as fit in 10 characters ("Erupt the" / "Torrent"; a longer first word still goes alone on line one), the type is half its last size (22) and sits halfway between the line above and the line below it, and `handShownFraction` is 0.75 for the slightly shorter card.
+
+A card with no attack and defense (a spell) now loses the notch for them on every framed card, so its text box is one colour; the card a raised hand card grows to is 50% larger (270×378); and a card in hand that cannot be played gets a dark red cost circle (`blockedCostColor`, which replaces the dimming of the card as the sign).
+
+Fix: the cards at the ends of the fan (for example Cinder Magmite and Charred Imp, which are creatures and so have the notch for attack and defense) sat lower and were cut off by the window's bottom edge, hiding the notch and making their text box look flat. Every hand card now shows whole: the fan's drop is 0.5 (was 2), its turn 2 degrees a card (was 2.5), the rules box is a little shorter (two lines), the sort controls are 18 tall, and `handShownFraction` is 0.79, so the hand is a little higher.
+
+Each set now lives in its own folder, `AppData/Set/<Name>/<Name>.json` (AlphaOne, TheRogue and TheDragon), so a set can later keep its art beside its data. The loader walks the folders in `Set/` and reads the file named after each one (a folder without it is skipped); the pak and a fresh Release publish carry the new paths and the game still loads all three sets. The README, the conventions file in `.github/agents` and the tests use the new layout.
+
+The set symbol is no longer painted into the frame images (the PNGs and their SVG sources have a plain type bar). Each set names its own `icon`, an image in its folder, and a full card draws its set's icon at the right of the type bar (`setIcon` in `Card/Frames.json`); the card in hand never shows it. AlphaOne (a diamond), TheRogue (a triangle) and TheDragon (a ring) have plain placeholder icons for now. The hand fan is back to its first shape (2.5 degrees, drop 2) with `handShownFraction` 0.84, which lifts the hand enough that the end cards' notches for attack and defense still show.
+
+The sort arrow and the sort name moved from the gap above the hand to a column left of it (the arrow over the name, the pair halfway up the hand's visible part), which leaves the gap above the hand empty.
+
+The cost circle of a card that cannot be played is a little deeper red (`blockedCostColor` #681313, was #7A1616).

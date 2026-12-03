@@ -114,12 +114,17 @@ internal sealed class GameData(string root) : IDisposable
             }
         }
 
+        // A set lives in its own folder, with its art: Set/<Name>/<Name>.json.
         string sets = Path.Combine(root, "Set");
         Dictionary<string, string> codes = [];
-        foreach (string path in Directory.Exists(sets)
-            ? Directory.GetFiles(sets, "*.json").Order(StringComparer.Ordinal).AsEnumerable() : Array.Empty<string>())
+        foreach (string folder in Directory.Exists(sets)
+            ? Directory.GetDirectories(sets).Order(StringComparer.Ordinal).AsEnumerable() : Array.Empty<string>())
         {
-            string file = $"Set/{Path.GetFileName(path)}";
+            string setName = Path.GetFileName(folder);
+            string file = $"Set/{setName}/{setName}.json";
+            if (!File.Exists(Path.Combine(root, file)))
+                continue;
+
             SetFile set = Load<SetFile>(file).Validate(file);
             if (!codes.TryAdd(set.Code, file))
             {
@@ -165,6 +170,34 @@ internal sealed class GameData(string root) : IDisposable
 
         DeckList deck = own is null ? Load<DeckList>(side.Deck!) : new DeckList(own);
         return deck.Build(LoadSets(), rules.DeckSize, side.Deck ?? side.Character, rules.MaxCopies);
+    }
+
+    /// <summary>Finds the icon of every set that has one.</summary>
+    /// <returns>The path inside AppData of each icon image, by the set's code.</returns>
+    /// <exception cref="InvalidDataException">A set names an icon that is not in its folder.</exception>
+    public Dictionary<string, string> LoadSetIcons()
+    {
+        Dictionary<string, string> icons = [];
+        string sets = Path.Combine(root, "Set");
+        foreach (string folder in Directory.Exists(sets)
+            ? Directory.GetDirectories(sets).Order(StringComparer.Ordinal).AsEnumerable() : Array.Empty<string>())
+        {
+            string setName = Path.GetFileName(folder);
+            string file = $"Set/{setName}/{setName}.json";
+            if (!File.Exists(Path.Combine(root, file)))
+                continue;
+
+            SetFile set = Load<SetFile>(file);
+            if (set.Icon is null)
+                continue;
+
+            string icon = $"Set/{setName}/{set.Icon}";
+            if (!File.Exists(Path.Combine(root, icon)))
+                throw new InvalidDataException($"{file} has the icon \"{set.Icon}\", but {icon} does not exist.");
+            icons[set.Code] = icon;
+        }
+
+        return icons;
     }
 
     /// <summary>Reads how a side plays when the computer controls it.</summary>

@@ -304,21 +304,32 @@ public class MatchTests
         Assert.Equal(left == 0, match[Side.Player].Discard.Contains(guard));
     }
 
+    /// <summary>Writes a set file in its own folder, <c>Set/Name/Name.json</c>.</summary>
+    /// <param name="sets">The Set folder.</param>
+    /// <param name="name">The set's folder and file name.</param>
+    /// <param name="json">The set file's text.</param>
+    private static void WriteSetFile(string sets, string name, string json)
+    {
+        Directory.CreateDirectory(Path.Combine(sets, name));
+        File.WriteAllText(Path.Combine(sets, name, name + ".json"), json);
+    }
+
     /// <summary>Alpha One carries over only color, type, cost and attack/defense, and shares no card name with another set.</summary>
     [Fact]
     public void AlphaOneHasItsOwnCards()
     {
         using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
-        SetFile alpha = data.Load<SetFile>("Set/AlphaOne.json").Validate("Set/AlphaOne.json");
+        SetFile alpha = data.Load<SetFile>("Set/AlphaOne/AlphaOne.json").Validate("Set/AlphaOne/AlphaOne.json");
         Assert.Equal(("Alpha One", "ALP1"), (alpha.Name, alpha.Code));
         Assert.Equal(276, alpha.Cards.Length);
         Assert.All(alpha.Cards, card => Assert.StartsWith("ALP1-", card.Id));
         Assert.Contains(alpha.Cards, card => card.Color == "Purple");
 
         var others = new HashSet<string>(
-            Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "AppData", "Set"), "*.json")
-                .Where(file => !file.EndsWith("AlphaOne.json"))
-                .SelectMany(file => data.Load<SetFile>("Set/" + Path.GetFileName(file)).Cards)
+            Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "AppData", "Set"))
+                .Select(Path.GetFileName)
+                .Where(name => name != "AlphaOne")
+                .SelectMany(name => data.Load<SetFile>($"Set/{name}/{name}.json").Cards)
                 .Select(card => card.Name));
         Assert.DoesNotContain(alpha.Cards, card => others.Contains(card.Name));
     }
@@ -333,13 +344,37 @@ public class MatchTests
             string sets = Directory.CreateDirectory(Path.Combine(root, "Set")).FullName;
             static string Set(string code, string card) =>
                 $$"""{ "name": "S", "code": "{{code}}", "cards": [ { "id": "{{code}}-{{card}}", "name": "{{card}}", "cost": 1, "defense": 1 } ] }""";
-            File.WriteAllText(Path.Combine(sets, "One.json"), Set("AAAA", "Alpha"));
-            File.WriteAllText(Path.Combine(sets, "Two.json"), Set("BBBB", "Beta"));
+            WriteSetFile(sets, "One", Set("AAAA", "Alpha"));
+            WriteSetFile(sets, "Two", Set("BBBB", "Beta"));
             using var data = new GameData(root);
 
             Assert.Equal(["AAAA-Alpha", "BBBB-Beta"], data.LoadSets().Cards.Select(card => card.Id).Order(StringComparer.Ordinal));
-            File.WriteAllText(Path.Combine(sets, "Two.json"), Set("AAAA", "Beta"));
+            WriteSetFile(sets, "Two", Set("AAAA", "Beta"));
             Assert.Throws<InvalidDataException>(() => data.LoadSets());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A set's icon is found in the set's folder by the set's code; a missing icon file is rejected.</summary>
+    [Fact]
+    public void SetIconsAreFoundInTheSetFolder()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string sets = Directory.CreateDirectory(Path.Combine(root, "Set")).FullName;
+            static string Set(string code, string icon) =>
+                $$"""{ "name": "S", "code": "{{code}}", {{icon}} "cards": [ { "id": "{{code}}-A", "name": "A", "cost": 1, "defense": 1 } ] }""";
+            WriteSetFile(sets, "One", Set("AAAA", "\"icon\": \"Icon.png\","));
+            WriteSetFile(sets, "Two", Set("BBBB", ""));
+            using var data = new GameData(root);
+
+            Assert.Throws<InvalidDataException>(() => data.LoadSetIcons());
+            File.WriteAllBytes(Path.Combine(sets, "One", "Icon.png"), []);
+            Assert.Equal(new Dictionary<string, string> { ["AAAA"] = "Set/One/Icon.png" }, data.LoadSetIcons());
         }
         finally
         {
@@ -356,7 +391,7 @@ public class MatchTests
         {
             string sets = Directory.CreateDirectory(Path.Combine(root, "Set")).FullName;
             string mob = Directory.CreateDirectory(Path.Combine(root, "Mob", "Imps")).FullName;
-            File.WriteAllText(Path.Combine(sets, "One.json"),
+            WriteSetFile(sets, "One",
                 """{ "name": "S", "code": "AAAA", "cards": [ { "id": "AAAA-N", "name": "N", "cost": 1, "defense": 1 } ] }""");
             static string Imps(string id) => $$"""
                 { "name": "Imps", "description": "d",
@@ -483,8 +518,8 @@ public class MatchTests
         CardFrameSettings frames = data.Load<CardFrameSettings>("Card/Frames.json");
         Assert.All(library.Cards, card => Assert.Contains(card.Color!, frames.Frames.Keys));
 
-        SetFile rogueFile = data.Load<SetFile>("Set/TheRogue.json").Validate("Set/TheRogue.json");
-        SetFile dragonFile = data.Load<SetFile>("Set/TheDragon.json").Validate("Set/TheDragon.json");
+        SetFile rogueFile = data.Load<SetFile>("Set/TheRogue/TheRogue.json").Validate("Set/TheRogue/TheRogue.json");
+        SetFile dragonFile = data.Load<SetFile>("Set/TheDragon/TheDragon.json").Validate("Set/TheDragon/TheDragon.json");
         Assert.Equal(("The Rogue", "RGUE"), (rogueFile.Name, rogueFile.Code));
         Assert.Equal(("The Dragon", "DRGN"), (dragonFile.Name, dragonFile.Code));
         CardSet alpha = new(rogueFile.Cards);
@@ -549,8 +584,9 @@ public class MatchTests
         Directory.CreateDirectory(Path.Combine(root, "Set"));
         static string Card(string code, string name, int attack, string? color = "Red") =>
             $"{{ \"id\": \"{code}-{name.Replace(' ', '_')}\", \"name\": \"{name}\", \"cost\": 1, \"attack\": {attack}, \"defense\": 1, \"color\": \"{color}\" }}";
-        void Write(string file, string name, string code, params string[] cards) => File.WriteAllText(
-            Path.Combine(root, "Set", file), $"{{ \"name\": \"{name}\", \"code\": \"{code}\", \"cards\": [ {string.Join(", ", cards)} ] }}");
+        void Write(string file, string name, string code, params string[] cards) => WriteSetFile(
+            Path.Combine(root, "Set"), Path.GetFileNameWithoutExtension(file),
+            $"{{ \"name\": \"{name}\", \"code\": \"{code}\", \"cards\": [ {string.Join(", ", cards)} ] }}");
         try
         {
             Write("A.json", "Set A", "AAAA", Card("AAAA", "Flint Urchin", 1));

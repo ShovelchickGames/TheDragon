@@ -1,6 +1,7 @@
 {
   "name": "The Rogue",
   "code": "RGUE",
+  "icon": "Icon.png",
   "cards": [
     { "id": "RGUE-Candle_Acolyte", "name": "Candle Acolyte", "cost": 1, "attack": 1, "defense": 1, "color": "White" },
     { "id": "RGUE-Lamp_Squire", "name": "Lamp Squire", "cost": 1, "attack": 1, "defense": 1, "color": "White" },

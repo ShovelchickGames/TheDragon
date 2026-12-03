@@ -653,10 +653,10 @@ internal sealed record BoardLayout(
     HandSortButtonBox HandSortButton,
     ButtonBox PlayAgainButton);
 
-/// <summary>The two controls that sort the player's hand, centred up and down between the player's slots and the top of the hand: an arrow that picks the direction, and the current sort's name, which sorts again.</summary>
+/// <summary>The two controls that sort the player's hand, in a column left of the hand, halfway up its visible part: an arrow that picks the direction, over the current sort's name, which sorts again.</summary>
 /// <param name="Height">The height of both controls, and the width of the arrow's space, in design pixels.</param>
-/// <param name="OffsetX">How far the arrow's space starts right of the third player slot's left edge.</param>
-/// <param name="Gap">The space between the arrow and the sort name, in design pixels.</param>
+/// <param name="OffsetX">The space between the column and the left edge of the first player slot, which is the hand's left edge.</param>
+/// <param name="Gap">The space between the arrow and the sort name above and below it, in design pixels.</param>
 /// <param name="TextSize">The size of the sort button's text.</param>
 /// <param name="Padding">The space either side of the sort name, which a click must hit.</param>
 /// <param name="TriangleSize">The width of the arrow, in design pixels.</param>
@@ -770,12 +770,14 @@ internal sealed record FrameRules(
 /// <param name="BoostedColor">A creature's defense after a bonus.</param>
 /// <param name="SpentTint">Multiplies a sleeping card's colours.</param>
 /// <param name="DimmedTint">Multiplies the colours of a card that cannot be cast.</param>
+/// <param name="BlockedCostColor">The background of the cost circle of a card in hand that cannot be played.</param>
 /// <param name="Frames">The frame image file for each colour name.</param>
 /// <param name="Name">The card's name.</param>
 /// <param name="Cost">The cost, centred in its circle.</param>
 /// <param name="Type">The type line.</param>
 /// <param name="Rules">The rules text.</param>
 /// <param name="Stats">The attack and defense, centred.</param>
+/// <param name="SetIcon">Where the card's set icon goes, at the right of the type bar.</param>
 /// <param name="Compact">Where the name, rules and numbers go on the simpler card of the hand view.</param>
 internal sealed record CardFrameSettings(
     float Width,
@@ -785,19 +787,47 @@ internal sealed record CardFrameSettings(
     Color BoostedColor,
     Color SpentTint,
     Color DimmedTint,
+    Color BlockedCostColor,
     Dictionary<string, string> Frames,
     FrameLine Name,
     FrameLine Cost,
     FrameLine Type,
     FrameRules Rules,
     FrameLine Stats,
+    FrameIcon SetIcon,
     FrameCompact Compact);
 
+/// <summary>Where a set's icon goes on a full card's frame, in frame units.</summary>
+/// <param name="X">The left edge.</param>
+/// <param name="Y">The top edge.</param>
+/// <param name="Size">The width and height.</param>
+internal sealed record FrameIcon(float X, float Y, float Size);
+
 /// <summary>
-/// Where words go on a card in the hand view, which leaves out the type line and uses the empty picture window for
-/// larger rules text and numbers. Positions are in frame units.
+/// The card of the hand view: the frame without its picture window, so shorter than the full card. The frame image is
+/// cut at <c>cuts</c> (frame units down the image) into four bands: the top is kept, a thin band below the name is
+/// stretched to make room for the name's lines, the line under the name is kept, the picture window is left out, and the
+/// type bar, the rules box with its notch, and the bottom are kept. The rules text and the numbers sit where they do on
+/// a full card, moved up with their bands.
 /// </summary>
-/// <param name="Name">The card's name.</param>
-/// <param name="Rules">The rules text.</param>
-/// <param name="Stats">The attack and defense, centred.</param>
-internal sealed record FrameCompact(FrameLine Name, FrameRules Rules, FrameLine Stats);
+/// <param name="Cuts">Ten heights down the frame image, making nine bands: kept, stretched for the name, kept (the line
+/// under the name), left out (the picture window), kept, stretched for the type, kept, stretched for the rules, kept (with
+/// the notch).</param>
+/// <param name="TypeExtra">How much taller the stretched type band is made, in frame units.</param>
+/// <param name="RulesExtra">How much taller the stretched rules band is made, in frame units.</param>
+/// <param name="Name">The first line of the name; its <c>Y</c> is a baseline in the new card.</param>
+/// <param name="NameLineHeight">The distance between the name's baselines.</param>
+/// <param name="NameLines">The lines the name has room for; the card always has room for all of them.</param>
+/// <param name="CostSize">The size of the cost's digit, which is centred in its circle.</param>
+/// <param name="CostRadius">The radius of the cost's circle, in frame units, which is drawn over the frame's own.</param>
+/// <param name="CostMargin">The space, in design pixels, between the circle and the card's top and right edges.</param>
+/// <param name="NameFirstLineCharacters">The most characters, spaces included, on the name's first line; the rest of the name follows on the second.</param>
+/// <param name="Type">The type line: <c>X</c>, the size and the width it is cut short at with "..."; it is centred up and down between the frame's lines above and below it, so <c>Y</c> is not used.</param>
+/// <param name="TypeBarTop">The height, on the full frame, of the lower edge of the line above the type.</param>
+/// <param name="TypeBarBottom">The height, on the full frame, of the upper edge of the line below the type.</param>
+/// <param name="Rules">The rules text: <c>Y</c> is its first baseline on the new card, which has its own size and spacing.</param>
+/// <param name="RulesLines">The most lines of rules text; more are cut short with "...".</param>
+/// <param name="Stats">The attack and defense, centred on <c>X</c>, on a baseline <c>Y</c> on the new card, with their own size.</param>
+internal sealed record FrameCompact(
+    float[] Cuts, float TypeExtra, float RulesExtra, FrameLine Name, float NameLineHeight, int NameLines, int NameFirstLineCharacters, float CostSize, float CostRadius, float CostMargin, FrameLine Type,
+    float TypeBarTop, float TypeBarBottom, FrameRules Rules, int RulesLines, FrameLine Stats);

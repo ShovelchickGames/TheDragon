@@ -208,13 +208,17 @@ internal sealed record CardDefinition(
 internal sealed record CardSet(CardDefinition[] Cards);
 
 /// <summary>
-/// A set file, such as AppData/Set/TheRogue.json. Every card in it has an id of its set's code, a hyphen, and
+/// A set file, such as AppData/Set/TheRogue/TheRogue.json. Every card in it has an id of its set's code, a hyphen, and
 /// its name with underscores for spaces, such as <c>DRGN-Flint_Urchin</c>.
 /// </summary>
 /// <param name="Name">The set's name, such as "The Dragon".</param>
 /// <param name="Code">The set's code: four capital letters or digits, such as "DRGN" or "ALP1".</param>
 /// <param name="Cards">The cards the set prints.</param>
-internal sealed record SetFile(string Name, string Code, CardDefinition[] Cards)
+/// <param name="Icon">
+/// The set's icon, an image in the set's folder, such as "Icon.png", drawn at the right of the type bar of its cards;
+/// none, if the set has no icon.
+/// </param>
+internal sealed record SetFile(string Name, string Code, CardDefinition[] Cards, string? Icon = null)
 {
     /// <summary>The id a card of this name has in a set with this code.</summary>
     /// <param name="code">The set code.</param>
