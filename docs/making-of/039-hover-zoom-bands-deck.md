@@ -50,3 +50,7 @@ While the window's edge is dragged the game now redraws at each new size (`Windo
 The player's portrait is now centred on the player's slots (the way the opponent's is), so the player's name moves up from the window's bottom edge. The turn's phases are shown along the line between the two sides, centred across the slots, with the current one lit in the glow colour (`style.phases`, `text.phases`).
 
 The phase strip now lists csb's eight phases: Start, Draw, Mana, Primary, Combat, Secondary, Cleanup and End. Only Primary (the game's play state) and Combat (its battle state) light up, because the game does not yet have the other phases as separate steps; its drawing and mana still happen the moment a turn starts, and there is no second play step after combat.
+
+## Later: End Turn after the phases, and the hand size
+
+The End Turn button moved to just after the strip of phases, centred on the line between the sides. A new rule, `maxHandSize` (7, in `Rules/Rules.json`), adds a real End step to a turn: after combat, a side with more cards than that discards down to it (the player by clicking cards, with `Discard {count}` shown above the hand; the computer gives up the card it would least like to cast) before the turn passes. `Match.HandLimit` is the place a card could later override the limit.

@@ -10,6 +10,8 @@ internal enum TurnPhase
     Play,
     /// <summary>Cards are attacking.</summary>
     Battle,
+    /// <summary>The turn is over except for discarding down to the hand size.</summary>
+    End,
     /// <summary>The game has ended.</summary>
     Over
 }
@@ -502,9 +504,45 @@ internal sealed class Match
         // Otherwise the spent mana shows until this side's next turn fills the well.
         if (Rules.ManaRefills == ManaRefill.TurnEnd)
             attacker.Mana = attacker.ManaWell;
+        // The End phase: a side with too many cards discards before the turn passes.
+        if (attacker.Hand.Count > HandLimit(Current))
+        {
+            Phase = TurnPhase.End;
+            return null;
+        }
+
+        PassTurn();
+        return null;
+    }
+
+    /// <summary>The most cards a side keeps in hand at the end of its turn.</summary>
+    /// <param name="side">The side.</param>
+    /// <returns>The limit; the rules' hand size unless something overrides it.</returns>
+    public int HandLimit(Side side) => Rules.MaxHandSize;
+
+    /// <summary>How many cards the current side still has to discard, in the End phase.</summary>
+    public int MustDiscard => Phase == TurnPhase.End ? Math.Max(0, this[Current].Hand.Count - HandLimit(Current)) : 0;
+
+    /// <summary>Discards a card from the current side's hand in the End phase, passing the turn once the hand is small enough.</summary>
+    /// <param name="handIndex">The card's position in the hand.</param>
+    /// <returns>True if the card was discarded.</returns>
+    public bool Discard(int handIndex)
+    {
+        PlayerState side = this[Current];
+        if (Phase != TurnPhase.End || handIndex < 0 || handIndex >= side.Hand.Count)
+            return false;
+
+        side.AddToDiscard(side.TakeFromHand(handIndex));
+        if (side.Hand.Count <= HandLimit(Current))
+            PassTurn();
+        return true;
+    }
+
+    /// <summary>Gives the turn to the other side.</summary>
+    private void PassTurn()
+    {
         Current = Other(Current);
         StartTurn();
-        return null;
     }
 
     /// <summary>Raises the current side's Mana Well and draws, ending the game if it cannot draw.</summary>

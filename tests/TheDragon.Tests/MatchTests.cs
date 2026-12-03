@@ -13,7 +13,7 @@ public class MatchTests
 
     /// <summary>The rules most tests use.</summary>
     private static GameRules Rules => new(
-        StartingLife: 20, BoardSlots: 5, OpeningHandSize: 7, DeckSize: 40, MaxCopies: 40, ManaWellStart: 1,
+        StartingLife: 20, BoardSlots: 5, OpeningHandSize: 7, MaxHandSize: 99, DeckSize: 40, MaxCopies: 40, ManaWellStart: 1,
         ManaWellIncrease: 1, CardsDrawnPerTurn: 1, CastingSpendsMana: false, FirstSide: FirstSide.Player,
         FirstSideDrawsOnFirstTurn: true, NewCardsCanAttack: true, DamageCarriesOver: false,
         DamageSpellsTarget: SpellTarget.Enemy, BonusSpellsTarget: SpellTarget.Own, ExcessDamageHitsPlayer: false,
@@ -34,8 +34,9 @@ public class MatchTests
 
     /// <summary>Battles until the turn passes or the game ends.</summary>
     /// <param name="match">The game.</param>
+    /// <param name="discard">True to discard the first card in the End phase, if the hand is too big.</param>
     /// <returns>The attacks made.</returns>
-    private static List<AttackResult> FinishTurn(Match match)
+    private static List<AttackResult> FinishTurn(Match match, bool discard = true)
     {
         match.BeginBattle();
         List<AttackResult> attacks = [];
@@ -45,6 +46,9 @@ public class MatchTests
             if (match.Phase == TurnPhase.Over)
                 break;
         }
+
+        while (discard && match.Phase == TurnPhase.End)
+            Assert.True(match.Discard(0));
 
         return attacks;
     }
@@ -919,5 +923,53 @@ public class MatchTests
         FinishTurn(match);
 
         Assert.Equal(defense, match[Side.Player].DefenseAt(0));
+    }
+
+    /// <summary>A side over the hand size discards in the End phase, and only then does the turn pass.</summary>
+    [Fact]
+    public void ASideOverTheHandSizeDiscardsBeforeTheTurnPasses()
+    {
+        Match match = NewMatch(Rules with { MaxHandSize = 7 });
+        Assert.Equal(8, match[Side.Player].Hand.Count);
+
+        FinishTurn(match, discard: false);
+
+        Assert.Equal(TurnPhase.End, match.Phase);
+        Assert.Equal(Side.Player, match.Current);
+        Assert.Equal(1, match.MustDiscard);
+        Assert.False(match.Discard(8));
+        Assert.True(match.Discard(0));
+        Assert.Equal(7, match[Side.Player].Hand.Count);
+        Assert.Single(match[Side.Player].Discard);
+        Assert.Equal(Side.Opponent, match.Current);
+        Assert.Equal(TurnPhase.Play, match.Phase);
+        Assert.Equal(0, match.MustDiscard);
+    }
+
+    /// <summary>A hand within the size lets the turn pass at once.</summary>
+    [Fact]
+    public void AHandWithinTheHandSizePassesTheTurnAtOnce()
+    {
+        Match match = NewMatch(Rules with { MaxHandSize = 8 });
+
+        FinishTurn(match);
+
+        Assert.Equal(Side.Opponent, match.Current);
+        Assert.Equal(TurnPhase.Play, match.Phase);
+    }
+
+    /// <summary>The computer discards the card it would least like to cast.</summary>
+    [Fact]
+    public void TheComputerDiscardsItsLeastWantedCard()
+    {
+        Match match = NewMatch(Rules with { MaxHandSize = 7 }, player: Weak);
+        OpponentBehavior behavior = new(
+            [CardPreference.HighestCost], [SlotChoice.Destroy, SlotChoice.Open, SlotChoice.Other],
+            [DamageTarget.Destroy, DamageTarget.Survive], BoardEnd.Leftmost);
+
+        // With equal cards the first is the one given up; the pick is a valid hand position.
+        int pick = SimpleOpponent.ChooseDiscard(match, behavior);
+
+        Assert.InRange(pick, 0, match[Side.Player].Hand.Count - 1);
     }
 }

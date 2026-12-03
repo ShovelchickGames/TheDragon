@@ -76,6 +76,23 @@ internal sealed record OpponentBehavior(
 /// <summary>A plain computer opponent: casts cards one at a time in the order its behaviour prefers.</summary>
 internal static class SimpleOpponent
 {
+    /// <summary>Chooses the card the current side discards in the End phase: the one it would least like to cast.</summary>
+    /// <param name="match">The game being played.</param>
+    /// <param name="behavior">How this opponent plays.</param>
+    /// <returns>The hand position.</returns>
+    public static int ChooseDiscard(Match match, OpponentBehavior behavior)
+    {
+        PlayerState self = match[match.Current];
+        int worst = 0;
+        for (int i = 1; i < self.Hand.Count; i++)
+        {
+            if (Prefers(self.Hand[worst], self.Hand[i], behavior) > 0)
+                worst = i;
+        }
+
+        return worst;
+    }
+
     /// <summary>Chooses the next cast for the current side.</summary>
     /// <param name="match">The game being played.</param>
     /// <param name="behavior">How this opponent plays.</param>
@@ -120,32 +137,38 @@ internal static class SimpleOpponent
             .First();
         return (best, slot);
 
-        // Positive when the first card is preferred.
-        int Compare(CardDefinition first, CardDefinition second)
-        {
-            foreach (CardPreference preference in behavior.CastPriority)
-            {
-                int difference = Score(first, preference).CompareTo(Score(second, preference));
-                if (difference != 0)
-                    return difference;
-            }
-
-            return 0;
-        }
-
-        static int Score(CardDefinition c, CardPreference preference) => preference switch
-        {
-            CardPreference.HighestCost => c.Cost,
-            CardPreference.LowestCost => -c.Cost,
-            CardPreference.HighestAttack => c.Attack,
-            CardPreference.LowestAttack => -c.Attack,
-            CardPreference.HighestDefense => c.Defense,
-            CardPreference.LowestDefense => -c.Defense,
-            _ => throw new ArgumentOutOfRangeException(nameof(preference)),
-        };
+        int Compare(CardDefinition first, CardDefinition second) => Prefers(first, second, behavior);
 
         SlotChoice Kind(int opposite) => foe.CardAt(opposite) is null ? SlotChoice.Open
             : card.Attack >= foe.DefenseAt(opposite) ? SlotChoice.Destroy
             : SlotChoice.Other;
     }
+
+    /// <summary>Compares two cards by how an opponent likes to cast them.</summary>
+    /// <param name="first">One card.</param>
+    /// <param name="second">The other card.</param>
+    /// <param name="behavior">How the opponent plays.</param>
+    /// <returns>Positive when the first card is preferred.</returns>
+    private static int Prefers(CardDefinition first, CardDefinition second, OpponentBehavior behavior)
+    {
+        foreach (CardPreference preference in behavior.CastPriority)
+        {
+            int difference = Score(first, preference).CompareTo(Score(second, preference));
+            if (difference != 0)
+                return difference;
+        }
+
+        return 0;
+    }
+
+    private static int Score(CardDefinition c, CardPreference preference) => preference switch
+    {
+        CardPreference.HighestCost => c.Cost,
+        CardPreference.LowestCost => -c.Cost,
+        CardPreference.HighestAttack => c.Attack,
+        CardPreference.LowestAttack => -c.Attack,
+        CardPreference.HighestDefense => c.Defense,
+        CardPreference.LowestDefense => -c.Defense,
+        _ => throw new ArgumentOutOfRangeException(nameof(preference)),
+    };
 }

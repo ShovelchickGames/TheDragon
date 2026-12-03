@@ -117,6 +117,9 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Text sizes, borders and spacing on the board.</summary>
     private BoardStyle Style => _settings.Style;
 
+    /// <summary>True while the player is choosing cards to discard in the End phase.</summary>
+    private bool PlayerDiscarding => _match is { Current: Side.Player, Phase: TurnPhase.End };
+
     /// <summary>True while the player may cast cards or end the turn.</summary>
     private bool PlayersMove => _match is { Current: Side.Player, Phase: TurnPhase.Play };
 
@@ -177,7 +180,7 @@ internal sealed class GameBoardScene : IScene
 
             if (_match.Stack.Count > 0)
                 AdvanceStack(elapsed);
-            else if (!PlayersMove && _dragged is null)
+            else if (!PlayersMove && _dragged is null && !PlayerDiscarding)
                 Pace(elapsed);
         }
 
@@ -220,6 +223,18 @@ internal sealed class GameBoardScene : IScene
     private void Press()
     {
         PlayerState player = _match[Side.Player];
+
+        // In the End phase a click on a card in hand discards it.
+        if (_match is { Phase: TurnPhase.End, Current: Side.Player })
+        {
+            if (HandCardAt(_pointer) is { } discarded)
+            {
+                _match.Discard(discarded);
+                _wait = TimeSpan.Zero;
+            }
+
+            return;
+        }
 
         if (CanEndTurn && OverEndTurn(_pointer))
         {
@@ -462,7 +477,12 @@ internal sealed class GameBoardScene : IScene
 
         _wait = TimeSpan.Zero;
         _spell = null;
-        if (_match.Phase == TurnPhase.Battle)
+        if (_match.Phase == TurnPhase.End)
+        {
+            _attack = null;
+            _match.Discard(SimpleOpponent.ChooseDiscard(_match, _behavior));
+        }
+        else if (_match.Phase == TurnPhase.Battle)
         {
             _attack = _match.StepBattle();
         }
@@ -576,14 +596,14 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Where the opponent's side ends and the player's begins, in design pixels.</summary>
     private int SplitY() => (int)MathF.Round(_settings.DesignHeight * Layout.OpponentFraction);
 
-    /// <summary>The round End Turn button, in the window's lower right corner, a corner margin from the edges.</summary>
+    /// <summary>The round End Turn button, just after the strip of phases, on the line between the two sides.</summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle EndTurnBox()
     {
         EndTurnButtonBox box = Layout.EndTurnButton;
-        Rectangle view = Visible();
-        int margin = Style.Panel.CornerMargin;
-        return new Rectangle(view.Right - margin - box.Width, view.Bottom - margin - box.Height, box.Width, box.Height);
+        (float left, float total) = PhaseStrip();
+        return new Rectangle((int)MathF.Round(left + total + Style.Phases.Gap), SplitY() - box.Height / 2,
+            box.Width, box.Height);
     }
 
     /// <summary>
@@ -805,20 +825,40 @@ internal sealed class GameBoardScene : IScene
     {
         TurnPhaseStyle style = Style.Phases;
         BoardColors colors = _settings.Colors;
-        // A phase is lit while the game is in the turn state it names; the others are placeholders for now.
-        (string Words, TurnPhase? Phase)[] phases = [.. _settings.Text.Phases.Select(
-            name => (name.Label, StateOf(name)))];
-        float total = phases.Sum(phase => _font.Width(phase.Words, style.TextSize)) + style.Gap * (phases.Length - 1);
-        int slots = _match.Rules.BoardSlots;
-        float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
-        float left = middle - total / 2;
-        foreach ((string words, TurnPhase? phase) in phases)
+        (float left, _) = PhaseStrip();
+        foreach ((string words, TurnPhase? phase) in PhaseNames())
         {
             float width = _font.Width(words, style.TextSize);
             Color color = phase is not null && _match.Phase == phase ? colors.Glow : colors.Text * style.InactiveOpacityFraction;
             _font.DrawMiddle(_sprites, words, new Vector2(left + width / 2, SplitY()), style.TextSize, color);
             left += width + style.Gap;
         }
+
+        // The player asked to discard, above their hand.
+        if (PlayerDiscarding && _match.MustDiscard > 0)
+        {
+            int slots = _match.Rules.BoardSlots;
+            float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
+            float handTop = Visible().Bottom - (int)MathF.Round(Layout.HandCardHeight * Layout.HandShownFraction);
+            _font.DrawMiddle(_sprites, Fill(_settings.Text.DiscardPrompt, ("count", _match.MustDiscard)),
+                new Vector2(middle, handTop - style.PromptTextSize), style.PromptTextSize, colors.Glow);
+        }
+    }
+
+    /// <summary>The phases to show, each with the game's turn state it is lit during, if it has one.</summary>
+    private (string Words, TurnPhase? Phase)[] PhaseNames() => [.. _settings.Text.Phases.Select(
+        name => (name.Label, StateOf(name)))];
+
+    /// <summary>Where the strip of phases starts, centred across the slots, and how long it is.</summary>
+    /// <returns>The left edge and the length in design pixels.</returns>
+    private (float Left, float Total) PhaseStrip()
+    {
+        TurnPhaseStyle style = Style.Phases;
+        (string Words, TurnPhase? Phase)[] phases = PhaseNames();
+        float total = phases.Sum(phase => _font.Width(phase.Words, style.TextSize)) + style.Gap * (phases.Length - 1);
+        int slots = _match.Rules.BoardSlots;
+        float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
+        return (middle - total / 2, total);
     }
 
     /// <summary>Draws one side's row of slots and the cards in them.</summary>

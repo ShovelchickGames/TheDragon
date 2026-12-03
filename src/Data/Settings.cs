@@ -255,7 +255,8 @@ internal sealed record TurnPhaseName(string Label, string? During);
 /// <param name="TextSize">The size of the names.</param>
 /// <param name="Gap">The space between neighbouring names, in design pixels.</param>
 /// <param name="InactiveOpacityFraction">How strong the names of the phases that are not current are.</param>
-internal sealed record TurnPhaseStyle(int TextSize, int Gap, float InactiveOpacityFraction);
+/// <param name="PromptTextSize">The size of the words asking the player to discard, above their hand.</param>
+internal sealed record TurnPhaseStyle(int TextSize, int Gap, float InactiveOpacityFraction, int PromptTextSize);
 
 /// <summary>A soft light around a card or slot.</summary>
 /// <param name="Size">How far it spreads, in design pixels.</param>
@@ -677,6 +678,7 @@ internal sealed record BoardTiming(
 /// <param name="Destroyed">Cards destroyed.</param>
 /// <param name="EndTurn">The End Turn button, its two lines split by a line break.</param>
 /// <param name="Phases">The turn's phases in order, as shown between the two sides.</param>
+/// <param name="DiscardPrompt">What asks the player to discard down to the hand size.</param>
 /// <param name="PlayAgain">The Play Again button.</param>
 /// <param name="NextBattle">The button after a win with another opponent waiting.</param>
 /// <param name="CreatureType">A creature card's type line.</param>
@@ -698,6 +700,7 @@ internal sealed record BoardText(
     string Destroyed,
     string EndTurn,
     TurnPhaseName[] Phases,
+    string DiscardPrompt,
     string PlayAgain,
     string NextBattle,
     string CreatureType,
