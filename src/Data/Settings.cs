@@ -653,10 +653,11 @@ internal sealed record BoardLayout(
     HandSortButtonBox HandSortButton,
     ButtonBox PlayAgainButton);
 
-/// <summary>The two controls that sort the player's hand, in a column left of the hand, halfway up its visible part: an arrow that picks the direction, over the current sort's name, which sorts again.</summary>
+/// <summary>The two controls that sort the player's hand, at the bottom of the screen, left of where the hand starts: an arrow that picks the direction, and, left of it, the current sort's name, which sorts again.</summary>
 /// <param name="Height">The height of both controls, and the width of the arrow's space, in design pixels.</param>
-/// <param name="OffsetX">The space between the column and the left edge of the first player slot, which is the hand's left edge.</param>
-/// <param name="Gap">The space between the arrow and the sort name above and below it, in design pixels.</param>
+/// <param name="OffsetX">The space between the arrow and the left edge of the first player slot, which is the hand's left edge.</param>
+/// <param name="BottomMargin">The space between the controls and the bottom of the screen, in design pixels.</param>
+/// <param name="Gap">The space between the sort name and the arrow, in design pixels.</param>
 /// <param name="TextSize">The size of the sort button's text.</param>
 /// <param name="Padding">The space either side of the sort name, which a click must hit.</param>
 /// <param name="TriangleSize">The width of the arrow, in design pixels.</param>
@@ -665,7 +666,7 @@ internal sealed record BoardLayout(
 /// <c>Rarity</c>. Each click of the sort button sorts by the next key first, with Name and then the rest, in this order, settling ties;
 /// the control then shows that key's name, in capitals.
 /// </param>
-internal sealed record HandSortButtonBox(int Height, int OffsetX, int Gap, int TextSize, int Padding,
+internal sealed record HandSortButtonBox(int Height, int OffsetX, int BottomMargin, int Gap, int TextSize, int Padding,
     int TriangleSize, string[] Order);
 
 /// <summary>The End Turn button: its size; it sits in the window's lower right corner, a corner margin from the edges.</summary>

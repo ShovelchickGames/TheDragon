@@ -108,3 +108,5 @@ The set symbol is no longer painted into the frame images (the PNGs and their SV
 The sort arrow and the sort name moved from the gap above the hand to a column left of it (the arrow over the name, the pair halfway up the hand's visible part), which leaves the gap above the hand empty.
 
 The cost circle of a card that cannot be played is a little deeper red (`blockedCostColor` #681313, was #7A1616).
+
+The sort controls moved again: the arrow is at the bottom of the screen just left of where the hand starts, and the sort name is to its left, side by side (`bottomMargin`, `offsetX` and `gap` in `handSortButton`).

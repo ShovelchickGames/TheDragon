@@ -1737,19 +1737,16 @@ internal sealed class GameBoardScene : IScene
     /// <summary>Checks whether a point is on the round End Turn button.</summary>
     /// <param name="point">The point, in design pixels.</param>
     /// <returns>True if the point is inside the circle.</returns>
-    /// <summary>
-    /// The arrow that flips the sort direction: in the column left of the hand, over the sort name, with the middle
-    /// of the pair halfway up the hand's visible part.
-    /// </summary>
+    /// <summary>The arrow that flips the sort direction: at the bottom of the screen, just left of where the hand starts.</summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle DirectionBox()
     {
         HandSortButtonBox box = Layout.HandSortButton;
-        Rectangle name = SortBox();
-        return new Rectangle(name.Center.X - box.Height / 2, name.Top - box.Gap - box.Height, box.Height, box.Height);
+        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
+        return new Rectangle(right - box.Height, Visible().Bottom - box.BottomMargin - box.Height, box.Height, box.Height);
     }
 
-    /// <summary>The button, under the arrow, left of the hand, that shows the current sort and sorts again.</summary>
+    /// <summary>The button, left of the arrow, that shows the current sort and sorts again.</summary>
     /// <returns>Where the button is, in design pixels.</returns>
     private Rectangle SortBox()
     {
@@ -1757,10 +1754,8 @@ internal sealed class GameBoardScene : IScene
         // Wide enough for the longest name, so the button does not change size as the sort changes.
         float widest = box.Order.Max(name => _font.Width(name.ToUpperInvariant(), box.TextSize));
         int width = (int)MathF.Ceiling(widest) + 2 * box.Padding;
-        int handTop = Visible().Bottom - (int)MathF.Round(HandCardHeight * Layout.HandShownFraction);
-        int middle = (handTop + Visible().Bottom) / 2;
-        int right = SlotBounds(Side.Player, 0).Left - box.OffsetX;
-        return new Rectangle(right - width, middle + box.Gap / 2, width, box.Height);
+        Rectangle arrow = DirectionBox();
+        return new Rectangle(arrow.Left - box.Gap - width, arrow.Top, width, box.Height);
     }
 
     /// <summary>Sorts the hand by the next key; each click moves on, and after the last it starts again.</summary>
