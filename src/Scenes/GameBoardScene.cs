@@ -784,6 +784,19 @@ internal sealed class GameBoardScene : IScene
             Layout.SidePanelWidth);
     }
 
+    /// <summary>The game's turn state a listed phase is lit during, if it has one.</summary>
+    /// <param name="name">The phase as listed in the board's data.</param>
+    private static TurnPhase? StateOf(TurnPhaseName name)
+    {
+        if (name.During is null)
+            return null;
+
+        return Enum.TryParse(name.During, out TurnPhase phase)
+            ? phase
+            : throw new InvalidDataException(
+                $"GameBoard/GameBoard.json text.phases \"{name.Label}\" is during \"{name.During}\", which is not a turn state.");
+    }
+
     /// <summary>
     /// Draws the turn's phases side by side along the line between the two sides, centred across the slots, with
     /// the current one lit.
@@ -792,19 +805,17 @@ internal sealed class GameBoardScene : IScene
     {
         TurnPhaseStyle style = Style.Phases;
         BoardColors colors = _settings.Colors;
-        (string Words, TurnPhase Phase)[] phases =
-        [
-            (_settings.Text.PhasePlay, TurnPhase.Play),
-            (_settings.Text.PhaseBattle, TurnPhase.Battle),
-        ];
+        // A phase is lit while the game is in the turn state it names; the others are placeholders for now.
+        (string Words, TurnPhase? Phase)[] phases = [.. _settings.Text.Phases.Select(
+            name => (name.Label, StateOf(name)))];
         float total = phases.Sum(phase => _font.Width(phase.Words, style.TextSize)) + style.Gap * (phases.Length - 1);
         int slots = _match.Rules.BoardSlots;
         float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
         float left = middle - total / 2;
-        foreach ((string words, TurnPhase phase) in phases)
+        foreach ((string words, TurnPhase? phase) in phases)
         {
             float width = _font.Width(words, style.TextSize);
-            Color color = _match.Phase == phase ? colors.Glow : colors.Text * style.InactiveOpacityFraction;
+            Color color = phase is not null && _match.Phase == phase ? colors.Glow : colors.Text * style.InactiveOpacityFraction;
             _font.DrawMiddle(_sprites, words, new Vector2(left + width / 2, SplitY()), style.TextSize, color);
             left += width + style.Gap;
         }

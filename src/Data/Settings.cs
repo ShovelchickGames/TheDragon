@@ -246,6 +246,11 @@ internal sealed record BoardStyle(
     StackStyle Stack,
     TurnPhaseStyle Phases);
 
+/// <summary>One of the turn's phases as it is shown.</summary>
+/// <param name="Label">The words shown.</param>
+/// <param name="During">The game's own turn state (<c>Play</c> or <c>Battle</c>) in which this phase is lit, or none if the game does nothing for this phase yet.</param>
+internal sealed record TurnPhaseName(string Label, string? During);
+
 /// <summary>The names of the turn phases, in the middle of the board between the two sides.</summary>
 /// <param name="TextSize">The size of the names.</param>
 /// <param name="Gap">The space between neighbouring names, in design pixels.</param>
@@ -671,8 +676,7 @@ internal sealed record BoardTiming(
 /// <param name="Discard">Cards in a discard pile.</param>
 /// <param name="Destroyed">Cards destroyed.</param>
 /// <param name="EndTurn">The End Turn button, its two lines split by a line break.</param>
-/// <param name="PhasePlay">The name of the phase in which cards are cast.</param>
-/// <param name="PhaseBattle">The name of the phase in which cards attack.</param>
+/// <param name="Phases">The turn's phases in order, as shown between the two sides.</param>
 /// <param name="PlayAgain">The Play Again button.</param>
 /// <param name="NextBattle">The button after a win with another opponent waiting.</param>
 /// <param name="CreatureType">A creature card's type line.</param>
@@ -693,8 +697,7 @@ internal sealed record BoardText(
     string Discard,
     string Destroyed,
     string EndTurn,
-    string PhasePlay,
-    string PhaseBattle,
+    TurnPhaseName[] Phases,
     string PlayAgain,
     string NextBattle,
     string CreatureType,

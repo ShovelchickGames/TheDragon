@@ -181,8 +181,16 @@
     "discard": "{value}",
     "destroyed": "{value}",
     "endTurn": "END\nTURN",
-    "phasePlay": "PLAY",
-    "phaseBattle": "BATTLE",
+    "phases": [
+      { "label": "START", "during": null },
+      { "label": "DRAW", "during": null },
+      { "label": "MANA", "during": null },
+      { "label": "PRIMARY", "during": "Play" },
+      { "label": "COMBAT", "during": "Battle" },
+      { "label": "SECONDARY", "during": null },
+      { "label": "CLEANUP", "during": null },
+      { "label": "END", "during": null }
+    ],
     "playAgain": "Play Again",
     "nextBattle": "Next Battle",
     "creatureType": "CREATURE {cost}",

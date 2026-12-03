@@ -47,4 +47,6 @@ While the window's edge is dragged the game now redraws at each new size (`Windo
 
 ## Later: the player's portrait follows its slots, and turn phases
 
-The player's portrait is now centred on the player's slots (the way the opponent's is), so the player's name moves up from the window's bottom edge. The turn's phases, PLAY and BATTLE, are shown along the line between the two sides, centred across the slots, with the current one lit in the glow colour (`style.phases`, `text.phasePlay`, `text.phaseBattle`).
+The player's portrait is now centred on the player's slots (the way the opponent's is), so the player's name moves up from the window's bottom edge. The turn's phases are shown along the line between the two sides, centred across the slots, with the current one lit in the glow colour (`style.phases`, `text.phases`).
+
+The phase strip now lists csb's eight phases: Start, Draw, Mana, Primary, Combat, Secondary, Cleanup and End. Only Primary (the game's play state) and Combat (its battle state) light up, because the game does not yet have the other phases as separate steps; its drawing and mana still happen the moment a turn starts, and there is no second play step after combat.
