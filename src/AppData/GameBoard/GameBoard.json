@@ -35,13 +35,10 @@
     "shadow": "#000000"
   },
   "layout": {
-    "opponentFraction": 0.5,
+    "opponentFraction": 0.45,
     "slotWidth": 171,
     "slotHeight": 239,
     "slotGap": 12,
-    "slotsLeft": 265,
-    "opponentSlotsY": 112,
-    "playerSlotsY": 369,
     "handShownFraction": 0.5,
     "handRaisedMargin": 0,
     "handHoverWidth": 180,

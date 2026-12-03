@@ -591,9 +591,6 @@ internal sealed record CardColors(
 /// <param name="SlotWidth">The width of a slot.</param>
 /// <param name="SlotHeight">The height of a slot.</param>
 /// <param name="SlotGap">The space between slots.</param>
-/// <param name="SlotsLeft">The left edge of the first slot in each row.</param>
-/// <param name="OpponentSlotsY">The top of the opponent's slots.</param>
-/// <param name="PlayerSlotsY">The top of the player's slots.</param>
 /// <param name="HandShownFraction">How much of a card in hand shows at the window's lower edge.</param>
 /// <param name="HandRaisedMargin">The space under a card raised to be read.</param>
 /// <param name="HandHoverWidth">The width in screen pixels, whatever the window size, a card in hand grows to while it is raised.</param>
@@ -616,9 +613,6 @@ internal sealed record BoardLayout(
     int SlotWidth,
     int SlotHeight,
     int SlotGap,
-    int SlotsLeft,
-    int OpponentSlotsY,
-    int PlayerSlotsY,
     float HandShownFraction,
     int HandRaisedMargin,
     int HandHoverWidth,

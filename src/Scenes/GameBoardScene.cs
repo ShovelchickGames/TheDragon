@@ -625,6 +625,30 @@ internal sealed class GameBoardScene : IScene
         return (Middle(at - span / 2) + 4 * Middle(at) + Middle(at + span / 2)) / 6f;
     }
 
+    /// <summary>
+    /// Where a portrait's centre is, down the window. Mirrored: the top of The Opponent's name is a corner margin
+    /// (and the name inset) from the window's top, as the foot of The Player's is from the window's bottom, and
+    /// each name is the same gap from its portrait's nearest edge.
+    /// </summary>
+    /// <param name="side">The side the portrait is on.</param>
+    /// <returns>The y position in design pixels.</returns>
+    private float PortraitCentreY(Side side)
+    {
+        PanelStyle panel = Style.Panel;
+        ManaBadge manaBox = Style.ManaBadge;
+        LifeBadge badge = Style.LifeBadge;
+        PortraitRing ring = Style.PortraitRing;
+        (float ringRadius, float outerRadius) = RingRadii(_sides[side].Portrait);
+        float pictureRadius = ringRadius - ring.Width / 2f;
+        float manaThickness = _manaFont.CapHeightFraction * manaBox.TextSize + 2 * manaBox.VerticalPadding;
+        float lifeThickness = _manaFont.CapHeightFraction * badge.TextSize + 2 * badge.VerticalPadding;
+        float nameRoom = panel.GapBelowPortrait + _font.CapHeightFraction * panel.NameTextSize;
+        Rectangle view = Visible();
+        return side == Side.Opponent
+            ? view.Top + panel.CornerMargin + panel.NameInset + Math.Max(outerRadius, pictureRadius + manaThickness) + nameRoom
+            : view.Bottom - panel.CornerMargin - panel.NameInset - Math.Max(outerRadius, pictureRadius + lifeThickness) - nameRoom;
+    }
+
     /// <summary>Draws one side's portrait and the name under it, with its life, mana and pile counts in circles on the ring.</summary>
     /// <param name="side">The side to draw.</param>
     private void DrawSidePanel(Side side)
@@ -658,12 +682,7 @@ internal sealed class GameBoardScene : IScene
         float lifeThickness = _manaFont.CapHeightFraction * badge.TextSize + 2 * badge.VerticalPadding;
         float above = Math.Max(outerRadius, pictureRadius + manaThickness);
         float below = Math.Max(outerRadius, pictureRadius + lifeThickness);
-        float nameRoom = panel.GapBelowPortrait + capHeight;
-        // Mirrored: the top of The Opponent's name is a corner margin from the window's top, as the foot of The
-        // Player's is from the window's bottom, and each name is the same gap from its portrait's nearest edge.
-        float centreY = top
-            ? view.Top + panel.CornerMargin + panel.NameInset + above + nameRoom
-            : view.Bottom - panel.CornerMargin - panel.NameInset - below - nameRoom;
+        float centreY = PortraitCentreY(side);
         var frame = new Rectangle((int)MathF.Round(centreX - size / 2f), (int)MathF.Round(centreY - size / 2f), size, size);
 
         var picture = new Point((int)(portrait.Width * scale), (int)(portrait.Height * scale));
@@ -1329,11 +1348,27 @@ internal sealed class GameBoardScene : IScene
     /// <returns>The slot's area in design pixels.</returns>
     private Rectangle SlotBounds(Side side, int slot)
     {
-        int count = _match.Rules.BoardSlots;
+        // The opponent's row is centred on its portrait. The player's row is the same distance under the line
+        // dividing the two sides as the opponent's is above it.
+        int opponentTop = (int)MathF.Round(PortraitCentreY(Side.Opponent) - Layout.SlotHeight / 2f);
+        int playerTop = SplitY() + (SplitY() - (opponentTop + Layout.SlotHeight));
         return new Rectangle(
-            Layout.SlotsLeft + slot * (Layout.SlotWidth + Layout.SlotGap),
-            side == Side.Player ? Layout.PlayerSlotsY : Layout.OpponentSlotsY,
+            SlotsLeft() + slot * (Layout.SlotWidth + Layout.SlotGap),
+            side == Side.Player ? playerTop : opponentTop,
             Layout.SlotWidth, Layout.SlotHeight);
+    }
+
+    /// <summary>
+    /// The left edge of the rows of slots: they are centred across the space between the portraits' column and
+    /// the window's right side.
+    /// </summary>
+    /// <returns>The x position in design pixels.</returns>
+    private int SlotsLeft()
+    {
+        float portraitsRight = ColumnX() + _sides.Values.Max(side => RingRadii(side.Portrait).Outer);
+        int slots = _match.Rules.BoardSlots;
+        float row = slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap;
+        return (int)MathF.Round(portraitsRight + (Visible().Right - portraitsRight - row) / 2f);
     }
 
     /// <summary>
@@ -1387,7 +1422,7 @@ internal sealed class GameBoardScene : IScene
             step = Math.Min(step, (Layout.HandMaxWidth - width) / (float)(count - 1));
         // The hand is centred under the slots, wherever they are.
         int slots = _match.Rules.BoardSlots;
-        float middle = Layout.SlotsLeft + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
+        float middle = SlotsLeft() + (slots * Layout.SlotWidth + (slots - 1) * Layout.SlotGap) / 2f;
         float left = middle - (width + step * (count - 1)) / 2;
         return new Rectangle((int)(left + index * step), y, width, height);
     }

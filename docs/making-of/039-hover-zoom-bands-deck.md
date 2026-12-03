@@ -28,3 +28,19 @@ On macOS (arm64): 56 of 56 tests passed. Release screenshots from a fresh copy a
 The enlarged card is now 300×420 screen pixels (`zoomWidth`, `zoomHeight`). A left click anywhere, or Esc, puts it away; that click or key press does nothing else, and Esc closes the game only when no card is enlarged (`IScene.ClosesOnQuit`).
 
 The enlarged card is now 350×490, and the window behind it is darkened by a quarter (`zoomDimFraction`, 0.25, black from `colors.shadow`).
+
+## Later: the window stays on the desktop
+
+The play window can no longer be larger than the desktop it is on: its largest size is the biggest of the 1200×700 ratio that fits the desktop's usable area (`WindowLimits.DesktopSize`, `SetMaximumSize`, and a clamp in `DragonGame.KeepPlayWindowAspect`). On the macOS test machine a desktop of 1449×948 gave a largest window of 1449×845, and asking SDL for 9000×9000 or 1500×2000 ended there. Windows uses the same SDL calls but is untested.
+
+## Later: centred slots, a 45/55 board
+
+The rows of slots are centred between the portraits' column and the window's right side (`slotsLeft` is gone), and the opponent's side is 45% of the board (`opponentFraction`, 0.45) with the player's the other 55%. Each row's vertical place now follows the dividing line, `playerSlotsSplitGap` (9) from it, instead of fixed `opponentSlotsY` and `playerSlotsY`, which would have put the opponent's slots across the new line.
+
+The opponent's slots are now centred vertically on the opponent's portrait (`PortraitCentreY`); `playerSlotsSplitGap` only places the player's row.
+
+The player's slots now sit as far under the line between the sides as the opponent's sit above it, so `playerSlotsSplitGap` is gone: the opponent's row is centred on its portrait and the player's mirrors it across the line.
+
+## Later: live resizing
+
+While the window's edge is dragged the game now redraws at each new size (`WindowLimits.WatchResize`, an SDL event watch, because the system stops the game's own loop during a drag). The board keeps its shape inside the window as it is drawn, and the window still snaps back to its ratio when the drag ends.

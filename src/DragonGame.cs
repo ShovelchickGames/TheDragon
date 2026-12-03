@@ -25,6 +25,8 @@ public class DragonGame : Game
     private bool _quitWasDown;
     private bool _quitUsed;
     private Point _playWindowSize;
+    private int _maximumWidth = int.MaxValue;
+    private bool _drawingLive;
 
     /// <summary>Reads the window and input settings.</summary>
     public DragonGame()
@@ -51,21 +53,72 @@ public class DragonGame : Game
     private void OpenResizableWindow()
     {
         Window.AllowUserResizing = true;
-        _graphics.PreferredBackBufferWidth = _settings.WindowWidth;
-        _graphics.PreferredBackBufferHeight = _settings.WindowHeight;
+        // The window never exceeds the desktop, and keeps its ratio, so its largest size is the biggest one of
+        // that ratio that fits. A desktop smaller than the smallest size wins over it.
+        double ratio = (double)_settings.WindowWidth / _settings.WindowHeight;
+        (int desktopWidth, int desktopHeight) = WindowLimits.DesktopSize(Window.Handle);
+        _maximumWidth = (int)Math.Min(desktopWidth, Math.Floor(Math.Min(desktopHeight, (double)int.MaxValue / 2) * ratio));
+        int maximumHeight = (int)Math.Round(_maximumWidth / ratio);
+        int width = Math.Min(_settings.WindowWidth, _maximumWidth);
+        _graphics.PreferredBackBufferWidth = width;
+        _graphics.PreferredBackBufferHeight = (int)Math.Round(width / ratio);
         _graphics.ApplyChanges();
         // After the resize, so the smallest size never applies to the narrower fixed window.
-        WindowLimits.SetMinimumSize(Window.Handle, _settings.MinWindowWidth, _settings.MinWindowHeight);
+        WindowLimits.SetMinimumSize(Window.Handle, Math.Min(_settings.MinWindowWidth, _maximumWidth),
+            Math.Min(_settings.MinWindowHeight, maximumHeight));
+        if (_maximumWidth < int.MaxValue)
+            WindowLimits.SetMaximumSize(Window.Handle, _maximumWidth, maximumHeight);
         _playWindowSize = Window.ClientBounds.Size;
         Window.ClientSizeChanged += KeepPlayWindowAspect;
+        WindowLimits.WatchResize(DrawWhileResizing);
+    }
+
+    /// <summary>
+    /// Redraws the game at the window's new size while the player is still dragging its edge. The system holds
+    /// the game's own loop until the drag ends, so this runs from SDL's event watch instead. The board keeps its
+    /// shape inside the window as it is drawn; the window itself is brought back to its ratio, as before, by
+    /// <see cref="KeepPlayWindowAspect"/> when the game's loop gets the resize.
+    /// </summary>
+    /// <param name="width">The window's new width in pixels.</param>
+    /// <param name="height">The window's new height in pixels.</param>
+    private void DrawWhileResizing(int width, int height)
+    {
+        if (_drawingLive || width <= 0 || height <= 0 || GraphicsDevice is null)
+            return;
+
+        _drawingLive = true;
+        try
+        {
+            // The game's own size bookkeeping catches up when the drag ends; until then the drawing area is
+            // simply the window's new size.
+            GraphicsDevice.Viewport = new Microsoft.Xna.Framework.Graphics.Viewport(0, 0, width, height);
+            Tick();
+        }
+        finally
+        {
+            _drawingLive = false;
+        }
     }
 
     /// <summary>Keeps the gameplay window at its configured width-to-height ratio while resizing.</summary>
     private void KeepPlayWindowAspect(object? sender, EventArgs args)
     {
         Point size = Window.ClientBounds.Size;
+        Point wanted = AspectSize(size);
+        if (wanted != size)
+            WindowLimits.SetSize(Window.Handle, wanted.X, wanted.Y);
+    }
+
+    /// <summary>
+    /// The size nearest a window size that has the configured ratio, within the smallest and largest sizes; it
+    /// follows whichever dimension the player changed more since the last size.
+    /// </summary>
+    /// <param name="size">The window's client size in pixels.</param>
+    /// <returns>The size to give it, which is the same size if it needs no change.</returns>
+    private Point AspectSize(Point size)
+    {
         if (size == _playWindowSize || size.X <= 0 || size.Y <= 0)
-            return;
+            return size;
 
         double ratio = (double)_settings.WindowWidth / _settings.WindowHeight;
         int widthFromHeight = (int)Math.Round(size.Y * ratio);
@@ -73,15 +126,15 @@ public class DragonGame : Game
         if (size.X == widthFromHeight || size.Y == heightFromWidth)
         {
             _playWindowSize = size;
-            return;
+            return size;
         }
 
-        // Follow whichever dimension the player changed more, relative to the previous size.
         bool followWidth = Math.Abs(size.X - _playWindowSize.X) >= Math.Abs(size.Y - _playWindowSize.Y) * ratio;
-        int minimumWidth = Math.Max(_settings.MinWindowWidth, (int)Math.Ceiling(_settings.MinWindowHeight * ratio));
-        int width = Math.Max(minimumWidth, followWidth ? size.X : widthFromHeight);
+        int minimumWidth = Math.Min(_maximumWidth,
+            Math.Max(_settings.MinWindowWidth, (int)Math.Ceiling(_settings.MinWindowHeight * ratio)));
+        int width = Math.Clamp(followWidth ? size.X : widthFromHeight, minimumWidth, _maximumWidth);
         _playWindowSize = new Point(width, (int)Math.Round(width / ratio));
-        WindowLimits.SetSize(Window.Handle, _playWindowSize.X, _playWindowSize.Y);
+        return _playWindowSize;
     }
 
     /// <inheritdoc/>
