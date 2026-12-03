@@ -674,8 +674,10 @@ internal sealed class GameBoardScene : IScene
             : throw new InvalidDataException($"GameBoard/GameBoard.json portraitRing.colors has no color for \"{name}\"."))];
         // The rings hug the round picture, which does not always reach the image's edges.
         var around = new Rectangle(frame.Center.X - art / 2, frame.Center.Y - art / 2, art, art);
+        bool active = _match.Current == side && _match.Phase != TurnPhase.Over;
+        float glowTurn = _clock / Math.Max(ring.GlowRotationSeconds, 0.001f);
         _rounded.ColorRing(_sprites, around, ring.Width, ring.OuterWidth, ring.OuterColor, ringColors,
-            ring.BlendFraction);
+            ring.BlendFraction, active ? ring.GlowWidth : 0, active ? ring.GlowOpacityFraction : 0, glowTurn);
         // The life band mirrors the mana band at the bottom of the ring: its inner edge on the picture's edge,
         // curving with it, as long as its number plus padding.
         string life = Fill(text.Life, ("value", Math.Max(0, state.Life)));

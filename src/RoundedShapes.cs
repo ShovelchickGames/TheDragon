@@ -203,8 +203,11 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
     /// <param name="outerColor">The outer ring's colour.</param>
     /// <param name="colors">The colours of the ring; none draws only the outer ring.</param>
     /// <param name="blend">How much of an arc is smeared into the next, as a part of 1.</param>
+    /// <param name="glowWidth">How far the ring's colours glow on either side of the ring, in drawing units.</param>
+    /// <param name="glowOpacity">The glow's opacity at the edge, as a part of 1.</param>
+    /// <param name="glowTurn">The clockwise position of the glow, in revolutions from the top.</param>
     public void ColorRing(SpriteBatch sprites, Rectangle inner, int width, int outerWidth, Color outerColor,
-        Color[] colors, float blend)
+        Color[] colors, float blend, int glowWidth, float glowOpacity, float glowTurn)
     {
         Rectangle area = inner;
         area.Inflate(width + outerWidth, width + outerWidth);
@@ -213,7 +216,15 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
         int size = Math.Max(1, (int)MathF.Round(area.Width * PixelScale));
         float line = width * PixelScale;
         float outer = outerWidth * PixelScale;
-        string key = $"ring|{size}|{line:F2}|{outer:F2}|{blend:F3}|{outerColor.PackedValue}|"
+        int glow = colors.Length > 0 && glowOpacity > 0
+            ? Math.Max(0, (int)MathF.Round(glowWidth * PixelScale))
+            : 0;
+        float opacity = glow == 0 ? 0 : Math.Clamp(glowOpacity, 0, 1);
+        // Cache a finite set of frames so the rotating glow does not rebuild a texture on each draw.
+        const int glowFrames = 48;
+        int glowFrame = glow == 0 ? 0 : (int)((glowTurn - MathF.Floor(glowTurn)) * glowFrames);
+        origin -= new Point(glow);
+        string key = $"ring|{size}|{line:F2}|{outer:F2}|{blend:F3}|{outerColor.PackedValue}|{glow}|{opacity:F3}|{glowFrame}|"
             + string.Join(',', colors.Select(color => color.PackedValue));
         long now = Environment.TickCount64;
         if (!_rings.TryGetValue(key, out var entry))
@@ -227,7 +238,8 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
                 }
             }
 
-            entry = (MakeRing(size, line, outer, outerColor, colors, blend), now);
+            entry = (MakeRing(size, line, outer, outerColor, colors, blend, glow, opacity,
+                glowFrame / (float)glowFrames), now);
         }
 
         _rings[key] = (entry.Image, now);
@@ -236,9 +248,12 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
     }
 
     /// <summary>Makes the image of the rings, one pixel at a time.</summary>
-    private Texture2D MakeRing(int size, float line, float outer, Color outerColor, Color[] colors, float blend)
+    private Texture2D MakeRing(int size, float line, float outer, Color outerColor, Color[] colors, float blend,
+        int glow, float glowOpacity, float glowTurn)
     {
         float radius = size / 2f;
+        size += 2 * glow;
+        float middle = size / 2f;
         float outerStart = radius - outer;
         float lineStart = outerStart - line;
         float halfBlend = Math.Clamp(blend, 0, 1) / 2;
@@ -247,20 +262,32 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
         {
             for (int x = 0; x < size; x++)
             {
-                float dx = x + 0.5f - radius;
-                float dy = y + 0.5f - radius;
+                float dx = x + 0.5f - middle;
+                float dy = y + 0.5f - middle;
                 float distance = MathF.Sqrt(dx * dx + dy * dy);
                 float whiteCover = Band(distance, outerStart, radius);
                 float colorCover = colors.Length == 0 ? 0 : Band(distance, lineStart, outerStart);
-                if (whiteCover + colorCover <= 0)
+                float distanceFromRing = Math.Max(lineStart - distance, distance - radius);
+                bool inHalo = glow > 0 && distanceFromRing < glow;
+                if (whiteCover + colorCover <= 0 && !inHalo)
                     continue;
 
                 Vector3 rgb = outerColor.ToVector3() * whiteCover;
-                if (colorCover > 0)
+                if (colorCover > 0 || inHalo)
                 {
-                    // Clockwise from the top, as a part of the whole turn.
-                    float turn = (MathF.Atan2(dy, dx) + MathF.PI / 2) / (2 * MathF.PI);
+                    // Both the ring and the light use the portrait's fixed palette at this angle.
+                    float turn = (MathF.Atan2(dy, dx) + MathHelper.PiOver2) / MathHelper.TwoPi;
                     turn -= MathF.Floor(turn);
+                    if (inHalo)
+                    {
+                        float around = turn - glowTurn;
+                        around -= MathF.Round(around);
+                        float sweep = 0.5f + 0.5f * MathF.Cos(around * MathHelper.TwoPi);
+                        float fade = Math.Clamp(1 - distanceFromRing / glow, 0, 1);
+                        colorCover += Math.Max(0, 1 - whiteCover - colorCover)
+                            * glowOpacity * fade * fade * sweep * sweep;
+                    }
+
                     rgb += ColorAt(colors, turn, halfBlend).ToVector3() * colorCover;
                 }
 

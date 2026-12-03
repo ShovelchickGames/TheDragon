@@ -466,8 +466,12 @@ internal sealed record LifeBadge(int Radius, int Padding, int VerticalPadding, i
 /// <param name="OuterColor">The outer ring's colour.</param>
 /// <param name="BlendFraction">How much of an arc is smeared into its neighbour where two colours meet, as a part of 1.</param>
 /// <param name="Colors">The ring's colour for each colour name that has a frame in Card/Frames.json.</param>
+/// <param name="GlowWidth">How far the active ring glows on either side in design pixels.</param>
+/// <param name="GlowOpacityFraction">The active glow's opacity at the edge.</param>
+/// <param name="GlowRotationSeconds">How long the glow takes to circle the portrait.</param>
 internal sealed record PortraitRing(
-    int Width, int OuterWidth, Color OuterColor, float BlendFraction, Dictionary<string, Color> Colors);
+    int Width, int OuterWidth, Color OuterColor, float BlendFraction, Dictionary<string, Color> Colors,
+    int GlowWidth = 12, float GlowOpacityFraction = 1f, float GlowRotationSeconds = 1.6f);
 
 /// <summary>
 /// The outline of an empty slot: a dashed line a set number of screen pixels thick, so that it stays thin

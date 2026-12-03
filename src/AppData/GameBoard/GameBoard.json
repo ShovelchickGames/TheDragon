@@ -79,6 +79,9 @@
       "outerWidth": 1,
       "outerColor": "#FFFFFF",
       "blendFraction": 0.25,
+      "glowWidth": 12,
+      "glowOpacityFraction": 1.0,
+      "glowRotationSeconds": 1.6,
       "colors": {
         "Purple": "#9B5DE5",
         "Red": "#E5484D",
