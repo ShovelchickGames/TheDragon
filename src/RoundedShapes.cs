@@ -16,6 +16,7 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
     // Corner images by their radius and line width in screen pixels; a width of the radius is solid.
     private readonly Dictionary<(int Radius, int Width), Texture2D> _corners = [];
     private Texture2D? _pixel;
+    private Texture2D? _sparkle;
     // Dashed outline images by their shape in screen pixels, with when each was last drawn.
     private readonly Dictionary<(int Width, int Height, int Radius, int Line, float Dash, float Gap), (Texture2D Image, long Used)> _dashed = [];
     private readonly Dictionary<string, (Texture2D Image, long Used)> _rings = [];
@@ -222,7 +223,8 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
         float opacity = glow == 0 ? 0 : Math.Clamp(glowOpacity, 0, 1);
         // Cache a finite set of frames so the rotating glow does not rebuild a texture on each draw.
         const int glowFrames = 48;
-        int glowFrame = glow == 0 ? 0 : (int)((glowTurn - MathF.Floor(glowTurn)) * glowFrames);
+        float turn = glowTurn - MathF.Floor(glowTurn);
+        int glowFrame = glow == 0 ? 0 : (int)(turn * glowFrames);
         origin -= new Point(glow);
         string key = $"ring|{size}|{line:F2}|{outer:F2}|{blend:F3}|{outerColor.PackedValue}|{glow}|{opacity:F3}|{glowFrame}|"
             + string.Join(',', colors.Select(color => color.PackedValue));
@@ -243,8 +245,55 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
         }
 
         _rings[key] = (entry.Image, now);
-        sprites.Draw(entry.Image, (new Vector2(origin.X, origin.Y) - _offset) / PixelScale, null, Color.White, 0,
+        Vector2 topLeft = (origin.ToVector2() - _offset) / PixelScale;
+        sprites.Draw(entry.Image, topLeft, null, Color.White, 0,
             Vector2.Zero, 1 / PixelScale, SpriteEffects.None, 0);
+
+        if (glow > 0)
+        {
+            float radius = size / (2 * PixelScale);
+            float halo = glow / PixelScale;
+            DrawRingSparkles(sprites, topLeft + new Vector2(radius + halo), radius, halo, opacity, turn);
+        }
+    }
+
+    /// <summary>Draws small glints moving with the glow, with staggered peaks in brightness.</summary>
+    private void DrawRingSparkles(SpriteBatch sprites, Vector2 center, float radius, float halo, float opacity, float turn)
+    {
+        Texture2D sparkle = _sparkle ??= MakeSparkle();
+        Vector2 origin = new(sparkle.Width / 2f);
+        for (int i = 0; i < 5; i++)
+        {
+            float angle = (turn + (i - 2) * 0.047f) * MathHelper.TwoPi - MathHelper.PiOver2;
+            float pulse = 0.5f + 0.5f * MathF.Cos((turn * (2 + i % 2) + i * 0.37f) * MathHelper.TwoPi);
+            float distance = radius + halo * (0.30f + 0.13f * (i % 3));
+            Vector2 position = center + distance * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+            float diameter = MathF.Min(7, halo * 0.7f) * (0.6f + 0.4f * pulse);
+            sprites.Draw(sparkle, position, null, Color.White * (opacity * pulse * pulse * 0.72f),
+                0, origin, diameter / sparkle.Width, SpriteEffects.None, 0);
+        }
+    }
+
+    /// <summary>Makes a reusable glint with soft, tapered points.</summary>
+    private Texture2D MakeSparkle()
+    {
+        const int size = 17;
+        const int half = size / 2;
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = MathF.Abs(x - half) / half;
+                float dy = MathF.Abs(y - half) / half;
+                float fade = MathF.Max(0, 1 - MathF.Max(dx, dy) - 3 * MathF.Min(dx, dy));
+                pixels[y * size + x] = Color.White * fade;
+            }
+        }
+
+        var image = new Texture2D(device, size, size);
+        image.SetData(pixels);
+        return image;
     }
 
     /// <summary>Makes the image of the rings, one pixel at a time.</summary>
@@ -278,17 +327,21 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
                     // Both the ring and the light use the portrait's fixed palette at this angle.
                     float turn = (MathF.Atan2(dy, dx) + MathHelper.PiOver2) / MathHelper.TwoPi;
                     turn -= MathF.Floor(turn);
+                    Vector3 ringColor = ColorAt(colors, turn, halfBlend).ToVector3();
+                    rgb += ringColor * colorCover;
                     if (inHalo)
                     {
                         float around = turn - glowTurn;
                         around -= MathF.Round(around);
                         float sweep = 0.5f + 0.5f * MathF.Cos(around * MathHelper.TwoPi);
                         float fade = Math.Clamp(1 - distanceFromRing / glow, 0, 1);
-                        colorCover += Math.Max(0, 1 - whiteCover - colorCover)
+                        float haloCover = Math.Max(0, 1 - whiteCover - colorCover)
                             * glowOpacity * fade * fade * sweep * sweep;
+                        // Lighten just the narrow crest of the sweep.
+                        float tip = 0.22f * MathF.Pow(sweep, 12);
+                        rgb += Vector3.Lerp(ringColor, Vector3.One, tip) * haloCover;
+                        colorCover += haloCover;
                     }
-
-                    rgb += ColorAt(colors, turn, halfBlend).ToVector3() * colorCover;
                 }
 
                 float alpha = Math.Min(1, whiteCover + colorCover);
@@ -522,6 +575,7 @@ internal sealed class RoundedShapes(GraphicsDevice device) : IDisposable
     public void Dispose()
     {
         _pixel?.Dispose();
+        _sparkle?.Dispose();
         foreach (var entry in _dashed.Values)
             entry.Image.Dispose();
         _dashed.Clear();

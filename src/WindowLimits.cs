@@ -7,8 +7,7 @@ using System.Runtime.InteropServices;
 namespace TheDragon;
 
 /// <summary>
-/// What MonoGame does not offer, done through the SDL library it runs on: a smallest window size and a
-/// message box.
+/// What MonoGame does not offer, done through the SDL library it runs on: window sizing and a message box.
 /// </summary>
 internal static class WindowLimits
 {
@@ -23,6 +22,9 @@ internal static class WindowLimits
     /// <param name="height">The least height in pixels.</param>
     public static void SetMinimumSize(IntPtr window, int width, int height) =>
         SDL_SetWindowMinimumSize(window, width, height);
+
+    /// <summary>Sets the client size of the window in pixels.</summary>
+    public static void SetSize(IntPtr window, int width, int height) => SDL_SetWindowSize(window, width, height);
 
     /// <summary>Shows a message in an error box of its own and waits for it to be closed.</summary>
     /// <param name="title">The box's title.</param>
@@ -56,6 +58,9 @@ internal static class WindowLimits
     /// <param name="minHeight">The least height in pixels.</param>
     [DllImport(Sdl, CallingConvention = CallingConvention.Cdecl)]
     private static extern void SDL_SetWindowMinimumSize(IntPtr window, int minWidth, int minHeight);
+
+    [DllImport(Sdl, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void SDL_SetWindowSize(IntPtr window, int width, int height);
 
     /// <summary>SDL's message box with an OK button.</summary>
     /// <param name="flags">Which icon to show.</param>

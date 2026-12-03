@@ -893,8 +893,8 @@ internal sealed class GameBoardScene : IScene
         float lift = MathHelper.SmoothStep(0, 1, _afloat / Math.Max(style.LiftSeconds, 0.001f));
         float cycle = _afloat / Math.Max(style.PeriodSeconds, 0.001f) * MathHelper.TwoPi;
         float bob = MathF.Sin(cycle) * style.BobPixels * lift;
-        // Rocking at half the bob's pace keeps the two from moving in step.
-        float tilt = MathHelper.ToRadians(MathF.Sin(cycle / 2) * style.TiltDegrees * lift);
+        // The slower rock drifts out of step with the bob.
+        float tilt = MathHelper.ToRadians(MathF.Sin(cycle * 0.75f) * style.TiltDegrees * lift);
         float size = MathHelper.Lerp(1, style.Scale, lift);
 
         // The shadow stays level and spreads and fades a little as the card rises.

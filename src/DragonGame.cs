@@ -24,6 +24,7 @@ public class DragonGame : Game
     private bool _rightWasDown;
     private bool _quitWasDown;
     private bool _quitUsed;
+    private Point _playWindowSize;
 
     /// <summary>Reads the window and input settings.</summary>
     public DragonGame()
@@ -55,6 +56,32 @@ public class DragonGame : Game
         _graphics.ApplyChanges();
         // After the resize, so the smallest size never applies to the narrower fixed window.
         WindowLimits.SetMinimumSize(Window.Handle, _settings.MinWindowWidth, _settings.MinWindowHeight);
+        _playWindowSize = Window.ClientBounds.Size;
+        Window.ClientSizeChanged += KeepPlayWindowAspect;
+    }
+
+    /// <summary>Keeps the gameplay window at its configured width-to-height ratio while resizing.</summary>
+    private void KeepPlayWindowAspect(object? sender, EventArgs args)
+    {
+        Point size = Window.ClientBounds.Size;
+        if (size == _playWindowSize || size.X <= 0 || size.Y <= 0)
+            return;
+
+        double ratio = (double)_settings.WindowWidth / _settings.WindowHeight;
+        int widthFromHeight = (int)Math.Round(size.Y * ratio);
+        int heightFromWidth = (int)Math.Round(size.X / ratio);
+        if (size.X == widthFromHeight || size.Y == heightFromWidth)
+        {
+            _playWindowSize = size;
+            return;
+        }
+
+        // Follow whichever dimension the player changed more, relative to the previous size.
+        bool followWidth = Math.Abs(size.X - _playWindowSize.X) >= Math.Abs(size.Y - _playWindowSize.Y) * ratio;
+        int minimumWidth = Math.Max(_settings.MinWindowWidth, (int)Math.Ceiling(_settings.MinWindowHeight * ratio));
+        int width = Math.Max(minimumWidth, followWidth ? size.X : widthFromHeight);
+        _playWindowSize = new Point(width, (int)Math.Round(width / ratio));
+        WindowLimits.SetSize(Window.Handle, _playWindowSize.X, _playWindowSize.Y);
     }
 
     /// <inheritdoc/>
