@@ -615,6 +615,7 @@ internal sealed record CardColors(
 /// <param name="HandFanDegrees">How far, in degrees, each card in hand is turned more than its neighbour towards the middle, so the hand fans out; 0 lays the cards flat.</param>
 /// <param name="HandFanDrop">How far a card sits lower, in design pixels, for each step of its distance from the middle of the hand, squared, so the fan curves; the cards at the ends are lowest.</param>
 /// <param name="HandFullCount">The number of cards in hand that together, with the gap between them, are as wide as the row of slots; each card is that size, in a slot's proportions, however many are in hand, and a hand with fewer is centred under the slots.</param>
+/// <param name="CompactHand">True to show cards in hand, until raised, as the simpler card of <c>compact</c> in the frames file: name, cost, rules and numbers only.</param>
 /// <param name="HandGap">The space between cards in a hand when nothing needs to be shown; the most that cards are spread.</param>
 /// <param name="HandMinSpreadFraction">The least a hand is spread, as a fraction of its full spread, however little of each card the sort needs shown, so it always reads as a fan; 1 turns sort-based overlap off.</param>
 /// <param name="HandVisiblePadding">The extra space kept beyond whatever the hand is sorted by, so it is plainly visible when cards overlap, in design pixels.</param>
@@ -640,6 +641,7 @@ internal sealed record BoardLayout(
     float HandFanDegrees,
     float HandFanDrop,
     int HandFullCount,
+    bool CompactHand,
     int HandGap,
     float HandMinSpreadFraction,
     int HandVisiblePadding,
@@ -774,6 +776,7 @@ internal sealed record FrameRules(
 /// <param name="Type">The type line.</param>
 /// <param name="Rules">The rules text.</param>
 /// <param name="Stats">The attack and defense, centred.</param>
+/// <param name="Compact">Where the name, rules and numbers go on the simpler card of the hand view.</param>
 internal sealed record CardFrameSettings(
     float Width,
     float Height,
@@ -787,4 +790,14 @@ internal sealed record CardFrameSettings(
     FrameLine Cost,
     FrameLine Type,
     FrameRules Rules,
-    FrameLine Stats);
+    FrameLine Stats,
+    FrameCompact Compact);
+
+/// <summary>
+/// Where words go on a card in the hand view, which leaves out the type line and uses the empty picture window for
+/// larger rules text and numbers. Positions are in frame units.
+/// </summary>
+/// <param name="Name">The card's name.</param>
+/// <param name="Rules">The rules text.</param>
+/// <param name="Stats">The attack and defense, centred.</param>
+internal sealed record FrameCompact(FrameLine Name, FrameRules Rules, FrameLine Stats);

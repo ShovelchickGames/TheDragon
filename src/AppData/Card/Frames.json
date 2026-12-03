@@ -21,5 +21,10 @@
     "x": 24, "y": 270, "size": 11, "lineHeight": 14, "maxWidth": 202,
     "cutoutX": 192, "cutoutTop": 314, "cutoutGap": 6
   },
-  "stats": { "x": 215, "y": 332, "size": 17 }
+  "stats": { "x": 215, "y": 332, "size": 17 },
+  "compact": {
+    "name": { "x": 18, "y": 40, "size": 24, "maxWidth": 176 },
+    "rules": { "x": 22, "y": 90, "size": 24, "lineHeight": 28, "maxWidth": 206, "cutoutX": 0, "cutoutTop": 100000, "cutoutGap": 0 },
+    "stats": { "x": 200, "y": 172, "size": 42 }
+  }
 }

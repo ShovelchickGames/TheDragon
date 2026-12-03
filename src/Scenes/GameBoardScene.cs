@@ -41,6 +41,7 @@ internal sealed class GameBoardScene : IScene
     private int _sortStep;
     private string _sortLabel = "";
     private string _sortKey = "";
+    private bool _compactCard;
     private readonly Dictionary<(CardDefinition Card, string Key, int Width), float> _visible = [];
     private bool _sortDescending = true;
     // How long the card now being dragged has been in the air.
@@ -1085,7 +1086,16 @@ internal sealed class GameBoardScene : IScene
         }
 
         Color tint = playable ? Color.White : new Color(191, 191, 191);
-        DrawCard(bounds, card, card.Defense, colors.Face, selected: dragged && playable, tint: tint);
+        // The simpler card is for a card at rest; one raised or dragged shows everything.
+        _compactCard = Layout.CompactHand && !dragged && _hovered != index && !(index < _raise.Count && _raise[index] > 0);
+        try
+        {
+            DrawCard(bounds, card, card.Defense, colors.Face, selected: dragged && playable, tint: tint);
+        }
+        finally
+        {
+            _compactCard = false;
+        }
     }
 
     /// <summary>
@@ -1332,7 +1342,8 @@ internal sealed class GameBoardScene : IScene
         Vector2 Top(float x, float baseline, float size) =>
             new(bounds.X + x * scale, bounds.Y + (baseline - size * _cardFont.BaselineFraction) * scale);
 
-        FrameLine name = frame.Name;
+        bool compact = _compactCard;
+        FrameLine name = compact ? frame.Compact.Name : frame.Name;
         _cardFont.DrawLeft(_sprites, card.Name, Top(name.X, name.Y, name.Size), name.Size * scale, ink,
             name.MaxWidth * scale);
 
@@ -1342,13 +1353,14 @@ internal sealed class GameBoardScene : IScene
 
         FrameLine type = frame.Type;
         string kind = KindText(card);
-        _cardFont.DrawLeft(_sprites, kind, Top(type.X, type.Y, type.Size), type.Size * scale, ink, type.MaxWidth * scale);
+        if (!compact)
+            _cardFont.DrawLeft(_sprites, kind, Top(type.X, type.Y, type.Size), type.Size * scale, ink, type.MaxWidth * scale);
 
         if (spell)
         {
             BoardText text = _settings.Text;
             string summary = SpellSummary(card);
-            FrameRules rules = frame.Rules;
+            FrameRules rules = compact ? frame.Compact.Rules : frame.Rules;
             int row = 0;
             foreach (string line in WrapRules(summary, rules))
             {
@@ -1359,7 +1371,7 @@ internal sealed class GameBoardScene : IScene
         }
         else
         {
-            FrameLine stats = frame.Stats;
+            FrameLine stats = compact ? frame.Compact.Stats : frame.Stats;
             string attack = Fill(_settings.Text.Stats, ("attack", card.Attack));
             float size = stats.Size * scale;
             float total = _cardFont.Width(attack, size) + _cardFont.Width($"{defense}", size);

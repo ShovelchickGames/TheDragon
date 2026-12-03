@@ -49,6 +49,7 @@
     "handFanDegrees": 2.5,
     "handFanDrop": 2,
     "handFullCount": 8,
+    "compactHand": false,
     "handGap": -6,
     "handMinSpreadFraction": 1,
     "handVisiblePadding": 4,

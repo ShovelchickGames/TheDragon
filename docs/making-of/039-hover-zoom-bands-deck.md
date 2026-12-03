@@ -82,3 +82,7 @@ A sort that tells no card in hand from another (every card the same colour, or R
 The overlap is capped so the hand always reads as a fan: the spacing never falls below `handMinSpreadFraction` (0.8) of the full spread, which Type had been squeezing far below.
 
 `handMinSpreadFraction` is now 1: a hand of eight or fewer always spans its full spread (eight fill the row of slots) whatever the sort, and only a larger hand tightens, to fit the row. The sort-aware overlap code stays, off, for lowering the value later.
+
+## Later: a simpler card for the hand (a trial)
+
+`compactHand` in the board file (off by default) shows cards in hand, while at rest, in a simpler form: name and cost as before, the rules text in the card's empty picture window at twice the size, the attack and defense moved up into the visible part of the hand and enlarged, and no type line. Where the words go is the `compact` block of `Card/Frames.json`. A raised or dragged card, and the right-click zoom, still show the whole card. Only coloured (framed) cards change. A line for keywords would go in the window's lower left, once there are keywords.
