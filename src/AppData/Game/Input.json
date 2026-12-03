@@ -1,4 +1,0 @@
-{
-  "skip": { "keys": [ "Space", "Enter" ], "buttons": [ "Start" ] },
-  "quit": { "keys": [ "Escape" ], "buttons": [ "Back" ] }
-}

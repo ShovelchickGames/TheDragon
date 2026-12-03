@@ -300,6 +300,25 @@ public class MatchTests
         Assert.Equal(left == 0, match[Side.Player].Discard.Contains(guard));
     }
 
+    /// <summary>Alpha One carries over only color, type, cost and attack/defense, and shares no card name with another set.</summary>
+    [Fact]
+    public void AlphaOneHasItsOwnCards()
+    {
+        using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
+        SetFile alpha = data.Load<SetFile>("Set/AlphaOne.json").Validate("Set/AlphaOne.json");
+        Assert.Equal(("Alpha One", "ALP1"), (alpha.Name, alpha.Code));
+        Assert.Equal(276, alpha.Cards.Length);
+        Assert.All(alpha.Cards, card => Assert.StartsWith("ALP1-", card.Id));
+        Assert.Contains(alpha.Cards, card => card.Color == "Purple");
+
+        var others = new HashSet<string>(
+            Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "AppData", "Set"), "*.json")
+                .Where(file => !file.EndsWith("AlphaOne.json"))
+                .SelectMany(file => data.Load<SetFile>("Set/" + Path.GetFileName(file)).Cards)
+                .Select(card => card.Name));
+        Assert.DoesNotContain(alpha.Cards, card => others.Contains(card.Name));
+    }
+
     /// <summary>Every set file joins one library, and a set code may be used only once.</summary>
     [Fact]
     public void SetsAreCombinedAndRepeatedCodesRejected()
@@ -453,8 +472,8 @@ public class MatchTests
         using var data = new GameData(Path.Combine(AppContext.BaseDirectory, "AppData"));
         GameRules rules = data.Load<GameRules>("Rules/Rules.json");
         CardSet library = data.LoadSets();
-        Assert.Equal(490, library.Cards.Length);
-        Assert.Equal(490, library.Cards.Select(card => card.Id).Distinct().Count());
+        Assert.Equal(766, library.Cards.Length);
+        Assert.Equal(766, library.Cards.Select(card => card.Id).Distinct().Count());
         Assert.All(library.Cards, card => card.Validate("library"));
 
         CardFrameSettings frames = data.Load<CardFrameSettings>("Card/Frames.json");
@@ -576,7 +595,7 @@ public class MatchTests
                 ("Bats", ["Purple"]), ("Hags", ["Purple"]), ("Kobolds", ["Red"]), ("Ogres", ["Red"]),
                 ("Rats", ["Purple", "Red"]), ("Skeletons", ["Purple"]), ("SkeletonWarriors", ["Purple"]),
                 ("SlimeBlue", ["Blue"]), ("SlimeGreen", ["Green"]), ("SlimePurple", ["Purple"]),
-                ("SlimeRainbow", ["Red"]), ("SlimeRed", ["Red"]), ("Spiders", ["Green"]), ("Zombies", ["Purple"]),
+                ("SlimeRainbow", ["Red"]), ("SlimeRed", ["Red"]), ("Spiders", ["Green"]), ("Zombies", ["Purple", "Red", "Green", "Blue", "White"]),
             })
         {
             string file = $"Mob/{name}/{name}.json";
@@ -749,7 +768,7 @@ public class MatchTests
         GameRules rules = data.Load<GameRules>("Rules/Rules.json");
         MatchSettings setup = data.Load<MatchSettings>("Match.json");
         Assert.Equal("Abbazagorath", data.Load<CharacterData>(setup.Player.Character).Name);
-        Assert.Equal(["Rats", "Zombies", "Bats"],
+        Assert.Equal(["Zombies", "Rats", "Bats"],
             setup.Opponents.Select(side => data.Load<CharacterData>(side.Character).Name));
 
         // Sir Roderick is in no match, but his deck must load and play.
