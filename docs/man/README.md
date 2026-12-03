@@ -18,7 +18,7 @@ The top half is **The Opponent** and the bottom half is **The Player**. Along th
 
 - **Portrait and name.** At the left of each side. A ring round the portrait shows the character's colors, and glows while it is that side's turn.
 - **Life** is the curved band at the bottom of the portrait. When life changes, the change ("-3" or "+3") appears to its right, fades in, stays a couple of seconds and fades out, while the band flashes red for each point lost or green for each point gained.
-- **Mana** is the curved band at the top of the portrait, shown as spent/well.
+- **Mana** is the curved band at the top of the portrait, shown as the Mana you have left over the size of the well (for example 3/4).
 - **Deck, discard and destroyed counts** are the three small bands at the left of the ring.
 - **Slots.** Five dashed boxes for each side; a creature you cast fills one.
 - **Your hand** is the fan of cards along the bottom.
